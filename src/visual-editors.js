@@ -70,8 +70,6 @@ export class TempoCardEditor extends HTMLElement {
     if (!this._hass || !this._config) return;
     if (!this._form) {
       this._form = document.createElement("ha-form");
-      this._form.computeLabel = (s) => this._label(s.name);
-      this._form.computeHelper = (s) => (s.name === "zoom" ? t(this._hass, this._config, "zoom_helper") : undefined);
       this._form.addEventListener("value-changed", (ev) => {
         ev.stopPropagation();
         // The form edits prices as numbers: a price entity set in YAML stays until its number is changed.
@@ -94,10 +92,15 @@ export class TempoCardEditor extends HTMLElement {
       this._dataFor = this._config;
       this._form.data = data;
     }
-    const l = lang(this._hass, this._config);
-    if (this._schemaLang !== l) {
-      this._schemaLang = l;
-      this._form.schema = this._schema();
+    // The schema carries translated labels: it is set again when they change too, e.g. once the language's translations
+    // have loaded after a first render in English, with new label functions so that the field names follow.
+    const schema = this._schema();
+    const key = JSON.stringify([lang(this._hass, this._config), schema, this._label("today_entity"), this._label("zoom")]);
+    if (this._schemaKey !== key) {
+      this._schemaKey = key;
+      this._form.computeLabel = (s) => this._label(s.name);
+      this._form.computeHelper = (s) => (s.name === "zoom" ? t(this._hass, this._config, "zoom_helper") : undefined);
+      this._form.schema = schema;
     }
   }
 }
