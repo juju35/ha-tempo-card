@@ -86,7 +86,7 @@ export const FULL_STYLE = `
   .hero { display: flex; gap: 12px; align-items: center; }
   .picture { flex: none; width: 132px; height: 110px; }
   .days { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .day { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; min-width: 0;
+  .day { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; min-width: 0;
          background: color-mix(in srgb, var(--c) 10%, transparent); }
   .day .disc { width: 36px; height: 36px; }
   .day.live .disc { width: 40px; height: 40px; }

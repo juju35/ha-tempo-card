@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.10 - 2026-12-10
+
+### Fixes
+- Translations: a card built before its language had loaded — masonry view, a view kept in cache, a cold start of the mobile app — is now redrawn in that language once it is in, attached to the page or not; a language file that fails to load is fetched again (after 1, 2, 4, 8 then 16 s); the language picked in Home Assistant is fetched at start-up as well as the page's. The visual editor's labels and options follow too.
+- Today / tomorrow tiles use the 10 px tile radius of the ha-* cards.
+
 ## 1.1.9 - 2026-12-10
 
 ### Fixes

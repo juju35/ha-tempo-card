@@ -484,3 +484,38 @@ test("off-peak lightens the icon; illustration: false keeps the classic header",
   const { card: mini } = await newCard({}, { mini: true });
   assert.match(html(mini), /class="banner zoomable"/);
 });
+
+test("visual editor: schema and labels set again once the language's translations are in", () => {
+  const t = load();
+  // Until its file has loaded, a language reads the English texts (scripts/i18n-split.mjs).
+  const fr = { ...t.STRINGS.fr };
+  for (const k of Object.keys(fr)) t.STRINGS.fr[k] = t.STRINGS.en[k];
+  const ed = new t.TempoCardEditor();
+  const config = { type: "custom:tempo-card", language: "fr" };
+  ed.hass = makeHass();
+  ed.setConfig(config);
+  const form = ed._form;
+  const [schema, label] = [form.schema, form.computeLabel];
+  assert.equal(label({ name: "today_entity" }), t.STRINGS.en.today_entity);
+  Object.assign(t.STRINGS.fr, fr);
+  // The redraw the translations loader asks for once the file is in.
+  ed.setConfig(config);
+  assert.notEqual(form.schema, schema);
+  assert.notEqual(form.computeLabel, label);
+  assert.ok(JSON.stringify(form.schema).includes(JSON.stringify(fr.lang_auto)));
+  assert.equal(form.computeLabel({ name: "today_entity" }), fr.today_entity);
+});
+
+test("charter: no filled button, tiles with a 10 px radius", async () => {
+  const { card } = await newCard();
+  const css = html(card).match(/<style>([\s\S]*?)<\/style>/g).join("\n");
+  const rule = (sel) => css.match(new RegExp(`(?:^|[}\\s])${sel.replace(/[.()]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ?? "";
+  // The only button is the zoom one, posed on the header: no fill at rest.
+  assert.doesNotMatch(rule(".zoom"), /background:/);
+  for (const [, sel, body] of css.matchAll(/([^{}]*(?:button|\.btn)[^{}]*)\{([^}]*)\}/g)) {
+    if (/:hover|:focus/.test(sel)) continue;
+    assert.doesNotMatch(body, /background: (?!transparent|none)/, sel.trim());
+  }
+  assert.match(rule(".day"), /border-radius: 10px/);
+  assert.match(rule(".tile"), /border-radius: 10px/);
+});
