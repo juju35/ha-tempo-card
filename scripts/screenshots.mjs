@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { entities, hassConfig, statistics, states } from "./mock-states.mjs";
+import { entities, hassConfig, jp, statistics, states } from "./mock-states.mjs";
 import { unchanged } from "./pixels.mjs";
 import { gifs, shots } from "./screenshot-list.mjs";
 
@@ -67,7 +67,9 @@ const pageHtml = (theme, width) => `<!doctype html><html lang="en"><head><meta c
 
 // Opens a card on a fresh page, its clock fixed at `now`, and mounts it with the mock hass; `overrides` patch the
 // mock states for this capture only.
-async function openCard(browser, { file, type, config, theme, width, overrides, now }) {
+async function openCard(browser, { file, type, config, theme, width, overrides, now, variant }) {
+  // The variant "jp" has its own states, registry and Home Assistant config (the éCO2mix Japan sensors).
+  const data = variant === "jp" ? jp : { states, entities, hassConfig };
   const page = await browser.newPage({ deviceScaleFactor: 2, viewport: { width: 1000, height: 2000 }, timezoneId: "Europe/Paris", locale: "en-US" });
   page.on("pageerror", (err) => {
     console.error(`pageerror (${file}): ${err.message}`);
@@ -94,7 +96,7 @@ async function openCard(browser, { file, type, config, theme, width, overrides, 
       };
       document.getElementById("root").appendChild(el);
     },
-    { type, config, states, entities, overrides, theme, statistics, hassConfig },
+    { type, config, states: data.states, entities: data.entities, overrides, theme, statistics, hassConfig: data.hassConfig },
   );
   // The statistics answer (cost section) lands after the first render.
   await page.waitForTimeout(300);

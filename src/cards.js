@@ -3,9 +3,14 @@
 // ---------------------------------------------------------------------------
 import { COLORS, DAY_START_MIN, DEFAULT_TZ, ICONS, INDEX_KEYS, STATS_TTL } from "./core.js";
 import { addDays, colorOf, epochOf, esc, fmtDate, fmtDuration, fmtMoney, fmtNum, fmtTime, intlLocale, num, parseRanges, periodAt, periodOf, seasonOf, seasonTotal, svgIcon, t, tempoDay, wall } from "./helpers.js";
-import { priceOf, readSrc, sourcesOf } from "./entity-discovery.js";
-import { BANNER_STYLE, BASE_STYLE, FULL_STYLE, MINI_STYLE, SCENE_STYLE, sceneSvg, skySvg } from "./styles.js";
+import { priceOf, readSrc, sourcesOf, src } from "./entity-discovery.js";
+import { JP_SLOT_MS, JP_TZ, jpLevel, jpRead, jpSources, jpTariff } from "./japan.js";
+import { BANNER_STYLE, BASE_STYLE, FULL_STYLE, JP_STYLE, MINI_STYLE, SCENE_STYLE, sceneSvg, skySvg } from "./styles.js";
 import { rcMorph } from "./in-place-redraw.js";
+
+// The texts the Japan mode words differently (jp_<key>): the level names, the "not known yet" day, the peak states, the
+// titles of the sections it changes.
+export const JP_LABEL_KEYS = new Set(["card_title", "blue", "white", "red", "blue_day", "white_day", "red_day", "unknown_day", "peak", "offpeak", "show_period", "then_period", "season", "cost", "no_entity"]);
 
 // Elements a click acts on, and how one is told from the others across renders (focus kept by keyboard users).
 export const FOCUS_SELECTOR = "[data-action], [data-entity]";
@@ -192,8 +197,8 @@ export class TempoCard extends HTMLElement {
   _deps() {
     const h = this._hass;
     if (!h || !this._config) return null;
-    const s = sourcesOf(h, this._config);
-    const ids = Object.values(s).map((x) => x?.entity);
+    const jp = jpSources(h, this._config);
+    const ids = jp ? [jp.spot, jp.regulated] : Object.values(sourcesOf(h, this._config)).map((x) => x?.entity);
     // The minute: countdown, period and Tempo day move on their own.
     return [h.entities, h.language, h.locale, h.themes?.darkMode, h.config?.time_zone, Math.floor(this._now() / 60000), this._stats, ...ids.map((id) => id && h.states[id])];
   }
@@ -284,7 +289,7 @@ export class TempoCard extends HTMLElement {
   }
 
   _t(key, vars) {
-    return t(this._hass, this._config, key, vars);
+    return t(this._hass, this._config, JP_LABEL_KEYS.has(key) && jpSources(this._hass, this._config) ? `jp_${key}` : key, vars);
   }
 
   _locale() {
@@ -349,6 +354,8 @@ export class TempoCard extends HTMLElement {
   _model() {
     const h = this._hass;
     const c = this._config;
+    const jp = jpSources(h, c);
+    if (jp) return this._jpModel(jp);
     const tz = this._tz();
     const now = this._now();
     const day = tempoDay(now, tz);
@@ -403,7 +410,7 @@ export class TempoCard extends HTMLElement {
     if (c.show_period !== false) parts.push(this._periodSection(m));
     if (c.show_season !== false) parts.push(this._seasonSection(m));
     if (c.show_cost !== false) parts.push(this._costSection(m));
-    return `<style>${BASE_STYLE}${FULL_STYLE}${SCENE_STYLE}${this._illustrated() ? BANNER_STYLE : ""}</style>
+    return `<style>${BASE_STYLE}${FULL_STYLE}${SCENE_STYLE}${this._illustrated() ? BANNER_STYLE : ""}${m.jp ? JP_STYLE : ""}</style>
       <ha-card>
         ${this._header(m)}
         <div class="content">${parts.filter(Boolean).join("")}</div>
@@ -432,12 +439,13 @@ export class TempoCard extends HTMLElement {
     const cls = `c-${m.today || "unknown"}`;
     const icls = `${cls} p-${m.period}`;
     // On a narrow card the label gives way to the price itself.
-    const sub = m.price !== null ? `<span class="sub-k">${esc(this._t("current_price"))} · </span>${esc(fmtMoney(m.price, m.currency, this._locale(), 4))}/kWh` : "";
+    const digits = m.jp ? 2 : 4;
+    const sub = m.price !== null ? `<span class="sub-k">${esc(this._t("current_price"))} · </span>${esc(fmtMoney(m.price, m.currency, this._locale(), digits))}/kWh` : "";
     const chipLabel = this._periodName(m.period);
     const chipEntity = m.s.period?.entity;
     const chipAttrs = chipEntity ? ` clickable" role="button" tabindex="0" data-entity="${esc(chipEntity)}` : "";
     const icon = `<div class="type-icon ${icls}">${svgIcon(ICONS.bolt)}</div>`;
-    const subText = m.price !== null ? `${this._t("current_price")} · ${fmtMoney(m.price, m.currency, this._locale(), 4)}/kWh` : "";
+    const subText = m.price !== null ? `${this._t("current_price")} · ${fmtMoney(m.price, m.currency, this._locale(), digits)}/kWh` : "";
     const subDiv = sub ? `<div class="sub" title="${esc(subText)}">${sub}</div>` : "";
     const chip = `<span class="chip ${cls}${chipAttrs}" title="${esc(chipLabel)}" aria-label="${esc(chipLabel)}">${svgIcon(m.period === "hc" ? ICONS.night : ICONS.sun)}<span class="chip-text">${esc(chipLabel)}</span></span>`;
     if (this._illustrated()) {
@@ -479,10 +487,15 @@ export class TempoCard extends HTMLElement {
 
   _days(m) {
     const locale = this._locale();
+    // Japan: the day's average price after the date.
+    const dateLine = (key, day) => {
+      const avg = m.jp ? (key === "today" ? m.r.todayAvg : m.r.tomorrowAvg) : null;
+      return avg === null ? fmtDate(day, locale) : `${fmtDate(day, locale)} · ${this._t("jp_average", { price: `${fmtMoney(avg, m.currency, locale, 2)}/kWh` })}`;
+    };
     const tile = (key, color, day) =>
       `<div ${this._dayAttrs(key, m, color, "day")}>${this._disc(color)}<div class="day-text"><div class="k">${esc(this._t(key))}</div><div class="v">${esc(
         this._colorName(color),
-      )}</div><div class="date">${esc(fmtDate(day, locale))}</div></div></div>`;
+      )}</div><div class="date">${esc(dateLine(key, day))}</div></div></div>`;
     // The banner shows the picture: the hero keeps it only under a classic header.
     const picture = this._illustrated() ? "" : `<div class="picture">${sceneSvg(m.today, m.period, this._uid)}</div>`;
     return `<div class="hero">${picture}<div class="days">${tile("today", m.today, m.day)}${tile(
@@ -505,6 +518,7 @@ export class TempoCard extends HTMLElement {
   }
 
   _periodSection(m) {
+    if (m.jp) return this._jpSlotSection(m);
     const locale = this._locale();
     const cls = `c-${m.today || "unknown"}`;
     const range = m.start && m.end ? `${fmtTime(m.start, m.tz, locale)} – ${fmtTime(m.end, m.tz, locale)}` : "";
@@ -529,6 +543,7 @@ export class TempoCard extends HTMLElement {
   }
 
   _seasonSection(m) {
+    if (m.jp) return this._jpChartSection(m);
     const h = this._hass;
     const locale = this._locale();
     const rows = [];
@@ -548,6 +563,122 @@ export class TempoCard extends HTMLElement {
     if (!rows.length) return "";
     const label = this._t("season", { season: `${m.season.y}–${m.season.y + 1}` });
     return this._section("season", ICONS.calendar, label, `<div class="rows">${rows.join("")}</div>`);
+  }
+
+  // Japan (JEPX): everything the cards show, in the shape of the French model (today's and tomorrow's levels from the
+  // average price, the "peak" period when the slot costs more than today's average, the 30-minute slot as the period).
+  _jpModel(jp) {
+    const c = this._config;
+    const now = this._now();
+    const r = jpRead(this._hass, c, jp, now);
+    const spot = jp.spot ? src(jp.spot) : null;
+    const w = wall(now, JP_TZ);
+    return {
+      jp: true,
+      jpSrc: jp,
+      r,
+      s: { today: spot, tomorrow: spot, period: spot },
+      tz: JP_TZ,
+      now,
+      day: { y: w.y, mo: w.mo, d: w.d },
+      today: r.today,
+      tomorrow: r.tomorrow,
+      period: r.peak ? "hp" : "hc",
+      start: r.start,
+      end: r.end,
+      price: r.price,
+      currency: c.currency || "JPY",
+    };
+  }
+
+  _jpPrice(m, p) {
+    return p === null || p === undefined ? "—" : `${fmtMoney(p, m.currency, this._locale(), 2)}/kWh`;
+  }
+
+  // The current 30-minute slot: its bounds, progress and countdown, its price and the next one, the cheapest slot left.
+  _jpSlotSection(m) {
+    const { r } = m;
+    const locale = this._locale();
+    const cls = `c-${m.today || "unknown"}`;
+    const time = (ms) => fmtTime(ms, m.tz, locale);
+    const pct = Math.round(((m.now - r.start) / JP_SLOT_MS) * 100);
+    const entity = m.s.period?.entity;
+    const line = `<div class="period-line ${cls}${entity ? ` clickable" role="button" tabindex="0" data-entity="${esc(entity)}` : ""}"><span class="p">${esc(this._periodName(m.period))}</span><span class="muted">${esc(
+      `${time(r.start)} – ${time(r.end)}`,
+    )}</span><span class="end">${esc(this._t("ends_in", { time: fmtDuration(r.end - m.now, locale) }))}</span></div>`;
+    const bar = `<div class="bar ${cls}"><div style="width:${Math.max(0, Math.min(100, pct))}%"></div></div>`;
+    const level = (p) => jpLevel(p, r.cheap, r.expensive);
+    const tile = (k, p, s, wide) =>
+      `<div class="tile${wide ? " wide" : ""}"><div class="k"><span class="dot c-${level(p) || "unknown"}"></span><span>${esc(k)}</span></div><div class="v">${esc(this._jpPrice(m, p))}</div>${s ? `<div class="s">${esc(s)}</div>` : ""}</div>`;
+    const word = level(r.price) ? `${this._colorName(level(r.price), "")} · ${this._periodName(m.period)}` : "";
+    const tiles = [tile(this._t("current_price"), r.price, word), tile(this._t("then_period"), r.next?.price ?? null, time(r.end))];
+    if (r.cheapest) {
+      const { slot, tomorrow } = r.cheapest;
+      tiles.push(tile(this._t(tomorrow ? "jp_cheapest_tomorrow" : "jp_cheapest_today"), slot.price, `${time(slot.start)} – ${time(slot.end)}`, true));
+    }
+    return this._section("period", m.period === "hc" ? ICONS.night : ICONS.sun, this._t("show_period"), `${line}${bar}<div class="tiles">${tiles.join("")}</div>`);
+  }
+
+  // The 48 slots of today (and of tomorrow once published), each bar in the color of its price, the current slot outlined.
+  _jpChartSection(m) {
+    const { r } = m;
+    const locale = this._locale();
+    const rows = [
+      ["today", m.day, r.todaySlots, r.todayAvg],
+      ["tomorrow", addDays(m.day, 1), r.tomorrowSlots, r.tomorrowAvg],
+    ].filter(([, , slots]) => slots.length);
+    if (!rows.length) return "";
+    const max = Math.max(1, ...rows.flatMap(([, , slots]) => slots.map((s) => s.price ?? 0)));
+    const bars = (day, slots) => {
+      const first = epochOf(m.tz, day.y, day.mo, day.d);
+      const out = [];
+      for (let i = 0; i < 48; i++) {
+        const start = first + i * JP_SLOT_MS;
+        const slot = slots.find((s) => s.start === start);
+        const p = slot ? slot.price : null;
+        const now = m.now >= start && m.now < start + JP_SLOT_MS;
+        const past = m.now >= start + JP_SLOT_MS;
+        const title = `${fmtTime(start, m.tz, locale)} · ${this._jpPrice(m, p)}`;
+        out.push(`<div class="jb c-${jpLevel(p, r.cheap, r.expensive) || "unknown"}${now ? " now" : ""}${past ? " past" : ""}" style="height:${p === null ? 0 : Math.max(4, Math.min(100, (p / max) * 100)).toFixed(1)}%" title="${esc(title)}"></div>`);
+      }
+      return out.join("");
+    };
+    const body = rows
+      .map(
+        ([key, day, slots, avg]) =>
+          `<div class="jp-head"><span>${esc(this._t(key))}</span><span class="muted">${esc(avg === null ? "" : this._t("jp_average", { price: this._jpPrice(m, avg) }))}</span></div><div class="jp-bars">${bars(day, slots)}</div>`,
+      )
+      .join("");
+    const label = this._t("season");
+    const entity = m.s.period?.entity;
+    const axis = `<div class="jp-axis">${[0, 6, 12, 18, 24].map((h) => `<span>${h}</span>`).join("")}</div>`;
+    const chart = `<div class="jp-chart${entity ? ` clickable" role="button" tabindex="0" data-entity="${esc(entity)}` : ""}">${body}${axis}</div>`;
+    return this._section("season", ICONS.calendar, label, chart);
+  }
+
+  // The regulated tariff: the sensor's, else the grid of the area; no consumption cost (no meter).
+  _jpTariffSection(m) {
+    const tariff = jpTariff(this._hass, m.jpSrc);
+    if (!tariff) return "";
+    const locale = this._locale();
+    const cur = m.currency;
+    const n = (v) => fmtNum(v, 0, locale);
+    const rows = tariff.tiers.map((tier, i) => {
+      const from = i ? tariff.tiers[i - 1].up_to_kwh : 0;
+      let label = "";
+      if (tier.up_to_kwh === null) label = i ? this._t("jp_tier_above", { kwh: n(from) }) : "";
+      else if (!i) label = this._t("jp_tier_up_to", { kwh: n(tier.up_to_kwh) });
+      else label = `${n(from + 1)} – ${n(tier.up_to_kwh)} kWh`;
+      return `<span class="lbl">${esc(label)}</span><span class="v">${esc(this._jpPrice(m, tier.price))}</span>`;
+    });
+    const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(tariff.effective || "");
+    const notes = [];
+    if (date) notes.push(this._t("jp_effective", { date: new Date(Date.UTC(+date[1], +date[2] - 1, +date[3], 12)).toLocaleDateString(locale, { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" }) }));
+    if (tariff.minimum_charge !== null && tariff.minimum_kwh !== null) notes.push(this._t("jp_minimum", { amount: fmtMoney(tariff.minimum_charge, cur, locale, 2), kwh: n(tariff.minimum_kwh) }));
+    notes.push(this._t("jp_excludes"));
+    const head = tariff.retailer || tariff.plan ? `<div class="jp-plan${tariff.entity ? ` clickable" role="button" tabindex="0" data-entity="${esc(tariff.entity)}` : ""}"><span class="p">${esc(tariff.retailer)}</span><span class="muted">${esc(tariff.plan)}</span></div>` : "";
+    const body = `${head}<div class="tariff">${rows.join("")}</div>${notes.map((x) => `<div class="muted jp-note">${esc(x)}</div>`).join("")}`;
+    return this._section("cost", ICONS.bolt, this._t("cost"), body);
   }
 
   // Energy of today and of the month per index, from the long-term statistics (hourly "change" of each index,
@@ -610,6 +741,7 @@ export class TempoCard extends HTMLElement {
   }
 
   _costSection(m) {
+    if (m.jp) return this._jpTariffSection(m);
     const energy = this._energy(m);
     if (energy === null && !INDEX_KEYS.some((k) => m.s[k])) return "";
     // The statistics could not be read: no figure rather than a cost of zero.
@@ -709,7 +841,7 @@ export class TempoMiniCard extends TempoCard {
     if (!m.s.today && !m.s.tomorrow && !this._config.today_entity) return super._render();
     const pill = (key, color) =>
       `<div ${this._dayAttrs(key, m, color, "pill")}>${this._disc(color)}<div class="txt"><span class="k">${esc(this._t(key))}</span><span class="v">${esc(
-        this._colorName(color, ""),
+        color ? this._colorName(color, "") : this._t(m.jp ? "jp_unknown_short" : "unknown_day"),
       )}</span></div></div>`;
     const locale = this._locale();
     const line = m.end ? `<div class="line c-${m.today || "unknown"}">${svgIcon(m.period === "hc" ? ICONS.night : ICONS.sun)}<span>${esc(

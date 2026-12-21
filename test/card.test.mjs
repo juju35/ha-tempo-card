@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AFTERNOON, MORNING, NIGHT, entities, offPeak, pending, redDay, states } from "../scripts/mock-states.mjs";
+import { AFTERNOON, JP_NOW, JP_REGULATED, JP_SPOT, MORNING, NIGHT, entities, jp, jpData, offPeak, pending, redDay, states } from "../scripts/mock-states.mjs";
 import { load, makeHass } from "./load.mjs";
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
@@ -334,7 +334,7 @@ test("every language has every text, and the editor lists them all", () => {
   const keys = Object.keys(tc.STRINGS.en).sort();
   for (const [l, table] of Object.entries(tc.STRINGS)) assert.deepEqual(JSON.parse(JSON.stringify(Object.keys(table).sort())), keys, l);
   assert.deepEqual(JSON.parse(JSON.stringify(tc.LANGUAGES.map(([l]) => l).sort())), Object.keys(tc.STRINGS).sort());
-  assert.equal(Object.keys(tc.STRINGS).length, 22);
+  assert.equal(Object.keys(tc.STRINGS).length, 23);
 });
 
 test("the editor keeps the YAML minimal", () => {
@@ -518,4 +518,368 @@ test("charter: no filled button, tiles with a 10 px radius", async () => {
   }
   assert.match(rule(".day"), /border-radius: 10px/);
   assert.match(rule(".tile"), /border-radius: 10px/);
+});
+
+// ---------------------------------------------------------------------------
+// Japan (JEPX, the éCO2mix integration)
+// ---------------------------------------------------------------------------
+const plain = (v) => JSON.parse(JSON.stringify(v));
+// A hass with the Japan mocks; `patch` merges into states ({ id: { state, attributes } }), `drop` removes entities.
+const jpHass = ({ patch = {}, drop = [], tomorrow = true, extraEntities = {}, extraStates = {} } = {}) => {
+  const d = tomorrow ? jp : jpData({ tomorrow: false });
+  const st = { ...d.states, ...extraStates };
+  for (const [id, o] of Object.entries(patch)) st[id] = { ...st[id], ...o, attributes: { ...st[id].attributes, ...o.attributes } };
+  const ents = { ...d.entities, ...extraEntities };
+  for (const id of drop) {
+    delete st[id];
+    delete ents[id];
+  }
+  return { states: st, entities: ents, config: d.hassConfig };
+};
+const jpCard = (config = {}, { now = JP_NOW, mini = false, ...opts } = {}) => newCard({ source: "jepx", ...config }, { now, mini, hass: jpHass(opts) });
+// [color class, aria label] of the today / tomorrow tile.
+const dayTile = (card, key) => {
+  const m = html(card).match(new RegExp(`<div class="day c-(\\w+)[^"]*"[^>]*aria-label="(${key === "today" ? "Today" : "Tomorrow"}: [^"]*)"`));
+  return m ? [m[1], m[2]] : null;
+};
+
+test("Japan: the zones of the éCO2mix integration are found by platform and translation key, grouped by device", () => {
+  assert.deepEqual(plain(tc.jpSources(jpHass(), { source: "jepx" })), { area: "tokyo", spot: JP_SPOT, regulated: JP_REGULATED });
+  // Another zone: the first by name, or the one asked for by `area`; other sensors of the integration are not zones.
+  const k = (id) => `sensor.kansai_${id}`;
+  const two = jpHass({
+    extraEntities: {
+      [k("spot")]: { entity_id: k("spot"), platform: "eco2mix", device_id: "kansai", translation_key: "jp_spot_price" },
+      [k("reg")]: { entity_id: k("reg"), platform: "eco2mix", device_id: "kansai", translation_key: "jp_regulated_price" },
+      "sensor.tokyo_other": { entity_id: "sensor.tokyo_other", platform: "eco2mix", device_id: "tokyo", translation_key: "jp_utilization" },
+    },
+    extraStates: {
+      [k("spot")]: { entity_id: k("spot"), state: "12", attributes: { area: "kansai" } },
+      [k("reg")]: { entity_id: k("reg"), state: "20.89", attributes: { area: "kansai" } },
+      "sensor.tokyo_other": { entity_id: "sensor.tokyo_other", state: "5", attributes: {} },
+    },
+  });
+  assert.deepEqual(plain(tc.jpSources(two, { source: "jepx" })), { area: "kansai", spot: k("spot"), regulated: k("reg") });
+  assert.equal(tc.jpSources(two, { source: "jepx", area: "Tokyo" }).spot, JP_SPOT);
+  assert.equal(tc.jpSources(two, { source: "jepx", area: "tokyo" }).regulated, JP_REGULATED);
+  assert.deepEqual(plain(tc.jpSources(two, { source: "jepx", area: "hokkaido" })), { area: "hokkaido", spot: null, regulated: null });
+  // The options come first.
+  assert.equal(tc.jpSources(two, { source: "jepx", spot_entity: JP_SPOT, regulated_entity: "sensor.mine" }).regulated, "sensor.mine");
+});
+
+test("Japan: only `source: jepx` shows it, never the sensors found", () => {
+  assert.equal(tc.jpSources(makeHass(), {}), null);
+  for (const config of [{}, { source: "tempo" }, { source: "auto" }, { area: "tokyo" }, { spot_entity: JP_SPOT }]) assert.equal(tc.jpSources(jpHass(), config), null);
+  assert.equal(tc.jpSources(jpHass(), { source: "jepx" }).spot, JP_SPOT);
+  assert.deepEqual(plain(tc.jpSources(makeHass(), { source: "jepx", area: "kansai" })), { area: "kansai", spot: null, regulated: null });
+});
+
+test("Japan: a forced source without sensor says so, the French card still says its own", async () => {
+  const { card } = await newCard({ source: "jepx" });
+  assert.match(html(card), /No JEPX price sensor found/);
+  const fr = await newCard({}, { hass: { entities: {}, states: {} } });
+  assert.match(html(fr.card), /No Tempo entity found/);
+});
+
+test("Japan: the day level follows the daily average, 19.9 blue, 20 white, 35 red", async () => {
+  const level = async (average, config = {}) => {
+    const { card } = await jpCard(config, { patch: { [JP_SPOT]: { attributes: { today_average: average } } } });
+    return dayTile(card, "today");
+  };
+  assert.deepEqual(await level(19.9), ["blue", "Today: Cheap day"]);
+  assert.deepEqual(await level(20), ["white", "Today: Normal day"]);
+  assert.deepEqual(await level(34.99), ["white", "Today: Normal day"]);
+  assert.deepEqual(await level(35), ["red", "Today: Expensive day"]);
+  assert.deepEqual(await level(0), ["blue", "Today: Cheap day"]);
+  // The thresholds are options.
+  assert.deepEqual(await level(22, { jepx_cheap: 25 }), ["blue", "Today: Cheap day"]);
+  assert.deepEqual(await level(22, { jepx_expensive: 22 }), ["red", "Today: Expensive day"]);
+  assert.equal(tc.jpLevel(19.9), "blue");
+  assert.equal(tc.jpLevel(20), "white");
+  assert.equal(tc.jpLevel(35), "red");
+  assert.equal(tc.jpLevel(null), null);
+});
+
+test("Japan: tomorrow is unknown until JEPX publishes it, then its average gives its level", async () => {
+  const wait = await jpCard({}, { tomorrow: false });
+  assert.deepEqual(dayTile(wait.card, "tomorrow"), ["unknown", "Tomorrow: Not published yet (around 10:00)"]);
+  assert.doesNotMatch(html(wait.card), /class="jp-head"><span>Tomorrow/);
+  const out = await jpCard({});
+  assert.deepEqual(dayTile(out.card, "tomorrow"), ["blue", "Tomorrow: Cheap day"]);
+  assert.match(html(out.card), /Avg\. ¥16\.75\/kWh/);
+  assert.match(html(out.card), /Avg\. ¥20\.89\/kWh/);
+  // The mean of the slots when the sensor gives no average.
+  const mean = await jpCard({}, { patch: { [JP_SPOT]: { attributes: { tomorrow_average: null } } } });
+  assert.equal(dayTile(mean.card, "tomorrow")[0], "blue");
+});
+
+test("Japan: the title, the subtitle and the level names are the Japan ones, in the card's language", async () => {
+  const { card } = await jpCard();
+  const h = html(card);
+  assert.match(h, /Electricity price \(JEPX\)/);
+  assert.match(h, /Current price · <\/span>¥35\.40\/kWh/);
+  assert.doesNotMatch(h, /EDF Tempo|Peak hours|Blue day|Red day|Season/);
+  const fr = await jpCard({ language: "fr" });
+  assert.match(html(fr.card), /Prix de l&#39;électricité \(JEPX\)/);
+  assert.match(html(fr.card), /Aujourd&#39;hui: Jour normal/);
+  const ja = await jpCard({ language: "ja" });
+  assert.match(html(ja.card), /電気料金（JEPX）/);
+  assert.match(html(ja.card), /今日: 普通の日/);
+  assert.match(html(ja.card), /今日の48コマ/);
+  assert.match(html((await jpCard({ title: "Maison" })).card), /Maison/);
+});
+
+test("Japan: peak means the slot costs more than today's average", async () => {
+  const peak = await jpCard();
+  assert.match(html(peak.card), /type-icon c-white p-hp/);
+  assert.match(html(peak.card), /Above average/);
+  const low = await jpCard({}, { now: "2026-12-22T03:10:00+09:00" });
+  assert.match(html(low.card), /type-icon c-white p-hc/);
+  assert.match(html(low.card), /Below average/);
+});
+
+test("Japan: the current slot, its countdown, the next slot and the cheapest slot left", async () => {
+  const { card } = await jpCard();
+  const h = html(card);
+  assert.match(h, /5:30\sPM – 6:00\sPM/);
+  assert.match(h, /ends in 18 min/);
+  assert.match(h, /width:40%/);
+  assert.match(h, /Current 30-minute slot/);
+  assert.match(h, /Current price<\/span><\/div><div class="v">¥35\.40\/kWh/);
+  assert.match(h, /Next slot<\/span><\/div><div class="v">¥39\.00\/kWh/);
+  // Tomorrow published and cheaper: its cheapest slot (0.8 x 11.5 = 9.20, from 3:00 AM) is the one shown.
+  assert.match(h, /Cheapest slot tomorrow<\/span><\/div><div class="v">¥9\.20\/kWh/);
+  assert.match(h, /3:00\sAM – 3:30\sAM/);
+  // Not published yet: the cheapest slot left today (23:00, 16.00).
+  const wait = await jpCard({}, { tomorrow: false });
+  assert.match(html(wait.card), /Cheapest slot left today<\/span><\/div><div class="v">¥16\.00\/kWh/);
+  assert.match(html(wait.card), /11:00\sPM – 11:30\sPM/);
+  // At 23:30 the next slot is tomorrow's first one.
+  const late = await jpCard({}, { now: "2026-12-22T23:40:00+09:00" });
+  assert.match(html(late.card), /Next slot<\/span><\/div><div class="v">¥10\.40\/kWh/);
+});
+
+test("Japan: the 48 slots, tomorrow's below once published, the current one outlined", async () => {
+  const one = await jpCard({}, { tomorrow: false });
+  assert.equal(html(one.card).match(/class="jb /g).length, 48);
+  const two = await jpCard();
+  const h = html(two.card);
+  assert.equal(h.match(/class="jb /g).length, 96);
+  assert.equal(h.match(/class="jb [^"]*\bnow\b/g).length, 1);
+  assert.match(h, /class="jb c-red now" style="height:[\d.]+%" title="5:30\sPM · ¥35\.40\/kWh"/);
+  assert.match(h, /class="jb c-blue past"/);
+  assert.match(h, /<span>Today<\/span>/);
+  assert.match(h, /data-section="season"/);
+  // The section keeps its key: `collapsed` still folds it.
+  const folded = await jpCard({ collapsed: ["season"] });
+  assert.doesNotMatch(html(folded.card), /class="jb /);
+  assert.match(html(folded.card), /data-section="season" aria-expanded="false"/);
+});
+
+test("Japan: the tariff grid is the sensor's, else the built-in one of the area", async () => {
+  const sensor = await jpCard();
+  const h = html(sensor.card);
+  assert.match(h, /Regulated tariff/);
+  assert.match(h, /東京電力エナジーパートナー/);
+  assert.match(h, /従量電灯B/);
+  assert.match(h, /Up to 120 kWh<\/span><span class="v">¥29\.85\/kWh/);
+  assert.match(h, /121 – 300 kWh<\/span><span class="v">¥36\.45\/kWh/);
+  assert.match(h, /Above 300 kWh<\/span><span class="v">¥40\.54\/kWh/);
+  assert.match(h, /In force since November 1, 2026/);
+  assert.match(h, /Excludes the fuel cost adjustment and the renewable energy surcharge/);
+  assert.match(h, new RegExp(`data-entity="${JP_REGULATED}"`));
+  // The sensor takes precedence over the grid.
+  const own = await jpCard({}, { patch: { [JP_REGULATED]: { attributes: { tiers: [{ up_to_kwh: 100, price: 99 }, { up_to_kwh: null, price: 120 }] } } } });
+  assert.match(html(own.card), /Up to 100 kWh<\/span><span class="v">¥99\.00\/kWh/);
+  assert.doesNotMatch(html(own.card), /29\.85/);
+  // No regulated sensor: the grid of the area is still shown, with no click target.
+  const built = await jpCard({}, { drop: [JP_REGULATED] });
+  assert.match(html(built.card), /東京電力エナジーパートナー/);
+  assert.match(html(built.card), /Up to 120 kWh<\/span><span class="v">¥29\.85\/kWh/);
+  assert.doesNotMatch(html(built.card), new RegExp(`data-entity="${JP_REGULATED}"`));
+  // Another area, with a minimum charge; one with no date.
+  const kansai = await jpCard({}, { patch: { [JP_SPOT]: { attributes: { area: "kansai" } } }, drop: [JP_REGULATED] });
+  assert.match(html(kansai.card), /関西電力/);
+  assert.match(html(kansai.card), /Minimum charge ¥763\.81 \(first 15 kWh\)/);
+  assert.match(html(kansai.card), /Up to 120 kWh<\/span><span class="v">¥20\.89\/kWh/);
+  const okinawa = await jpCard({}, { patch: { [JP_SPOT]: { attributes: { area: "okinawa" } } }, drop: [JP_REGULATED] });
+  assert.match(html(okinawa.card), /沖縄電力/);
+  assert.doesNotMatch(html(okinawa.card), /In force since/);
+  // Ten areas in the built-in grid, three tiers each.
+  assert.equal(Object.keys(tc.JP_REGULATED_TARIFFS).length, 10);
+  for (const a of Object.values(tc.JP_REGULATED_TARIFFS)) assert.equal(a.tiers.length, 3);
+});
+
+test("Japan: sections can be hidden, no consumption cost, values open the more-info dialog", async () => {
+  const { card } = await jpCard({ show_period: false, show_cost: false });
+  assert.doesNotMatch(html(card), /Current 30-minute slot|Regulated tariff/);
+  assert.match(html(card), /Today&#39;s 48 slots/);
+  const full = await jpCard();
+  assert.doesNotMatch(html(full.card), /This month|Estimated cost/);
+  assert.equal(full.card._hass.calls.length, 0, "no statistics read");
+  full.card.shadowRoot.listeners.click({ composedPath: () => [{ dataset: { entity: JP_SPOT } }, full.card], stopPropagation() {} });
+  const ev = full.card.events.at(-1);
+  assert.equal(ev.type, "hass-more-info");
+  assert.equal(ev.detail.entityId, JP_SPOT);
+  for (const id of [JP_SPOT, JP_REGULATED]) assert.match(html(full.card), new RegExp(`data-entity="${id}"`));
+});
+
+test("Japan: the mini card shows the same levels, compactly", async () => {
+  const { card } = await jpCard({}, { mini: true });
+  const h = html(card);
+  assert.match(h, /Electricity price \(JEPX\)/);
+  assert.match(h, /<span class="v">Normal<\/span>/);
+  assert.match(h, /<span class="v">Cheap<\/span>/);
+  assert.match(h, /Above average · ends in 18 min/);
+  assert.doesNotMatch(h, /jp-bars|Regulated tariff/);
+  // Detailed: the full card's content.
+  card._setZoom(true);
+  assert.match(html(card), /Today&#39;s 48 slots/);
+});
+
+test("Japan: the card redraws when the price changes, and a sensor not yet refreshed after midnight reads the new day", async () => {
+  const { card } = await jpCard();
+  assert.match(html(card), /¥35\.40\/kWh/);
+  card.hass = makeHass({}, jpHass({ patch: { [JP_SPOT]: { state: "36.5" } } }));
+  assert.match(html(card), /Current price · <\/span>¥36\.50\/kWh/);
+  // Just after midnight the sensor has not refreshed: its "tomorrow" is today.
+  const night = await jpCard({}, { now: "2026-12-23T00:10:00+09:00" });
+  assert.deepEqual(dayTile(night.card, "today"), ["blue", "Today: Cheap day"]);
+  assert.match(html(night.card), /12:00\sAM – 12:30\sAM/);
+  assert.deepEqual(dayTile(night.card, "tomorrow"), ["unknown", "Tomorrow: Not published yet (around 10:00)"]);
+});
+
+test("Japan: French behaviour is unchanged, with or without the Japan sensors", async () => {
+  const base = html((await newCard()).card);
+  assert.doesNotMatch(base, /jp-|JEPX|Cheap|Above average/);
+  assert.match(base, /EDF Tempo/);
+  // The French sensors of the éCO2mix integration are not Japan sensors.
+  const co2 = { entity_id: "sensor.eco2mix_co2", platform: "eco2mix", translation_key: "co2_rate" };
+  const french = await newCard({}, { hass: { entities: { ...entities, [co2.entity_id]: co2 }, states: { ...states, [co2.entity_id]: { entity_id: co2.entity_id, state: "40", attributes: {} } } } });
+  assert.equal(html(french.card), base);
+  // With the Japan sensors there: the same card, from its own sensors.
+  const both = { entities: { ...entities, ...jp.entities }, states: { ...states, ...jp.states } };
+  for (const config of [{}, { source: "tempo" }]) assert.equal(html((await newCard(config, { hass: both })).card), base);
+  const mini = html((await newCard({}, { mini: true })).card);
+  assert.equal(html((await newCard({}, { mini: true, hass: both })).card), mini);
+});
+
+test("Japan: the editor lists the new options and keeps the YAML minimal", () => {
+  assert.deepEqual(plain(tc.cleanConfig({ source: "tempo", jepx_cheap: 20, jepx_expensive: 35, area: "" })), {});
+  assert.deepEqual(plain(tc.cleanConfig({ source: "jepx", jepx_cheap: 18, jepx_expensive: 35, area: "kansai" })), { source: "jepx", jepx_cheap: 18, area: "kansai" });
+  for (const Editor of [tc.TempoCardEditor, tc.TempoMiniCardEditor]) {
+    const ed = new Editor();
+    ed.hass = jpHass();
+    ed.setConfig({ source: "jepx" });
+    const names = ed._form.schema.map((f) => f.name);
+    for (const n of ["source", "spot_entity", "regulated_entity", "area", "jepx_cheap", "jepx_expensive"]) assert.ok(names.includes(n), n);
+    assert.equal(ed._form.data.jepx_cheap, 20);
+    assert.equal(ed._form.data.jepx_expensive, 35);
+    assert.equal(ed._form.computeLabel({ name: "jepx_cheap" }), tc.STRINGS.en.jepx_cheap);
+  }
+});
+
+// The editor's fields follow the mode the card computes: Japan with `source: jepx`, else France.
+const FRENCH_ONLY = ["today_entity", "tomorrow_entity", "offpeak_entity", "offpeak_hours", "indexes", "prices", "subscription", "currency", "days_left_entities"];
+const JP_ONLY = ["spot_entity", "regulated_entity", "area", "jepx_cheap", "jepx_expensive"];
+const editorOf = (Editor, hass, config = {}) => {
+  const ed = new Editor();
+  ed.hass = hass;
+  ed.setConfig(config);
+  const flat = () => ed._form.schema.flatMap((f) => (f.type === "grid" ? f.schema : [f]));
+  return { ed, field: (n) => flat().find((f) => f.name === n), names: () => flat().map((f) => f.name) };
+};
+
+test("Japan: the editor shows the Japan fields only, in both cards", () => {
+  for (const Editor of [tc.TempoCardEditor, tc.TempoMiniCardEditor]) {
+    for (const [hass, config] of [[jpHass(), { source: "jepx" }], [makeHass(), { source: "jepx" }]]) {
+      const { names, field } = editorOf(Editor, hass, config);
+      for (const n of FRENCH_ONLY) assert.ok(!names().includes(n), n);
+      for (const n of ["title", "source", ...JP_ONLY, "illustration", "show_title", "show_subtitle", "show_period", "show_season", "show_cost", "illustration_theme", "collapsed", "language"]) assert.ok(names().includes(n), n);
+      assert.equal(names().includes("zoom"), Editor === tc.TempoMiniCardEditor);
+      assert.deepEqual(plain(field("spot_entity").selector), { entity: { integration: "eco2mix", domain: "sensor" } });
+      assert.deepEqual(plain(field("regulated_entity").selector), { entity: { integration: "eco2mix", domain: "sensor" } });
+    }
+  }
+});
+
+test("Japan: the editor's area list is the discovered areas, and it says which entity was detected", () => {
+  const k = "sensor.kansai_spot";
+  const two = jpHass({
+    extraEntities: { [k]: { entity_id: k, platform: "eco2mix", device_id: "kansai", translation_key: "jp_spot_price" } },
+    extraStates: { [k]: { entity_id: k, state: "10", attributes: { area: "kansai" } } },
+  });
+  const opts = (config) => plain(editorOf(tc.TempoCardEditor, two, { source: "jepx", ...config }).field("area").selector.select.options);
+  assert.deepEqual(opts({}), [{ value: "", label: "Automatic" }, { value: "kansai", label: "Kansai" }, { value: "tokyo", label: "Tokyo" }]);
+  assert.deepEqual(opts({ language: "ja" }).map((o) => o.label), ["自動", "関西", "東京"]);
+  // An area set in YAML stays listed (no zone has that area).
+  assert.ok(opts({ area: "hokkaido" }).some((o) => o.value === "hokkaido"));
+  const helper = (config, name) => editorOf(tc.TempoCardEditor, jpHass(), { source: "jepx", ...config }).ed._form.computeHelper({ name });
+  assert.equal(helper({}, "spot_entity"), `Detected: ${JP_SPOT}`);
+  assert.equal(helper({}, "regulated_entity"), `Detected: ${JP_REGULATED}`);
+  assert.equal(helper({ language: "ja" }, "spot_entity"), `自動検出：${JP_SPOT}`);
+  assert.equal(helper({ spot_entity: JP_SPOT }, "spot_entity"), undefined);
+});
+
+test("Japan: the editor words the options the Japan way", () => {
+  const { ed, field } = editorOf(tc.TempoMiniCardEditor, jpHass(), { source: "jepx" });
+  assert.equal(ed._form.computeLabel({ name: "show_period" }), "Current 30-minute slot");
+  assert.equal(ed._form.computeLabel({ name: "show_season" }), "Today's 48 slots");
+  assert.equal(ed._form.computeLabel({ name: "show_cost" }), "Regulated tariff");
+  assert.deepEqual(plain(field("collapsed").selector.select.options).map((o) => o.label), ["Current 30-minute slot", "Today's 48 slots", "Regulated tariff"]);
+  const ja = editorOf(tc.TempoCardEditor, jpHass(), { source: "jepx", language: "ja" }).ed;
+  assert.equal(ja._form.computeLabel({ name: "show_period" }), "現在の30分コマ");
+  assert.equal(ja._form.computeLabel({ name: "show_season" }), "今日の48コマ");
+  assert.equal(ja._form.computeLabel({ name: "show_cost" }), "規制料金");
+});
+
+test("France: the editor keeps its original fields, plus the source", () => {
+  for (const Editor of [tc.TempoCardEditor, tc.TempoMiniCardEditor]) {
+    const { names, field, ed } = editorOf(Editor, makeHass(), {});
+    for (const n of ["title", "source", "today_entity", "tomorrow_entity", "offpeak_entity", "offpeak_hours", "indexes", "prices", "subscription", "currency", "days_left_entities", "illustration_theme", "collapsed", "language"]) assert.ok(names().includes(n), n);
+    for (const n of JP_ONLY) assert.ok(!names().includes(n), n);
+    assert.equal(ed._form.computeLabel({ name: "show_period" }), "Current period");
+    assert.deepEqual(plain(field("collapsed").selector.select.options).map((o) => o.label), ["Current period", "Season days left", "Estimated cost"]);
+    // The French fields stay with the Japan sensors there.
+    const forced = editorOf(Editor, jpHass(), {}).names();
+    assert.ok(forced.includes("today_entity") && !forced.includes("spot_entity"));
+  }
+});
+
+test("the editor's fields follow `source`, and the YAML stays minimal", () => {
+  const { ed, names } = editorOf(tc.TempoCardEditor, jpHass(), { source: "jepx" });
+  assert.ok(names().includes("spot_entity"));
+  const change = (value) => {
+    ed._form.listeners["value-changed"]({ detail: { value }, stopPropagation() {} });
+    const config = plain(ed.events.at(-1).detail.config);
+    // What Home Assistant does with the new configuration.
+    ed.setConfig(config);
+    return config;
+  };
+  assert.deepEqual(change({ ...ed._form.data, source: "tempo" }), {});
+  assert.ok(names().includes("today_entity") && !names().includes("spot_entity"));
+  assert.deepEqual(change({ ...ed._form.data, source: "jepx" }), { source: "jepx" });
+  assert.ok(names().includes("spot_entity") && !names().includes("today_entity"));
+  assert.deepEqual(change({ ...ed._form.data, area: "tokyo", jepx_cheap: 18 }), { source: "jepx", area: "tokyo", jepx_cheap: 18 });
+  assert.deepEqual(change({ ...ed._form.data, area: "" }), { source: "jepx", jepx_cheap: 18 });
+  const french = editorOf(tc.TempoCardEditor, makeHass(), {});
+  french.ed._form.listeners["value-changed"]({ detail: { value: { ...french.ed._form.data, source: "jepx" } }, stopPropagation() {} });
+  french.ed.setConfig(plain(french.ed.events.at(-1).detail.config));
+  assert.ok(french.names().includes("spot_entity") && !french.names().includes("today_entity"));
+});
+
+test("Japan: the mini card's pill says the short text while tomorrow is unknown, the full card the long one", async () => {
+  const mini = await jpCard({}, { tomorrow: false, mini: true });
+  assert.match(html(mini.card), /<span class="v">Not published yet<\/span>/);
+  assert.doesNotMatch(html(mini.card), /<span class="v">Not published yet \(/);
+  assert.match(html((await jpCard({}, { tomorrow: false })).card), /Not published yet \(around 10:00\)/);
+  assert.match(html((await jpCard({ language: "ja" }, { tomorrow: false, mini: true })).card), /<span class="v">未発表<\/span>/);
+  for (const [l, table] of Object.entries(tc.STRINGS)) assert.ok(table.jp_unknown_short && !/[(（]/.test(table.jp_unknown_short), l);
+});
+
+test("Japan: a Japanese duration has no space between the number and its unit, the other languages keep theirs", async () => {
+  const ja = html((await jpCard({ language: "ja" })).card);
+  assert.match(ja, /あと\d+分で終了/);
+  assert.doesNotMatch(ja, /あと\d+\s+分/);
+  assert.match(html((await jpCard()).card), /ends in \d+ min/);
 });

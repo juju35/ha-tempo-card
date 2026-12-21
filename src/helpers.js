@@ -142,7 +142,9 @@ export const fmtDuration = (ms, locale) => {
   const total = Math.max(0, Math.ceil(ms / 60000));
   const h = Math.floor(total / 60);
   const m = total % 60;
-  return h ? `${fmtUnit(h, "hour", locale)} ${fmtUnit(m, "minute", locale)}` : fmtUnit(m, "minute", locale);
+  const out = h ? `${fmtUnit(h, "hour", locale)} ${fmtUnit(m, "minute", locale)}` : fmtUnit(m, "minute", locale);
+  // Japanese writes the number and its unit together: "18分", "1時間18分".
+  return /^ja\b/.test(locale) ? out.replace(/\s+/g, "") : out;
 };
 
 export const fmtTime = (ms, tz, locale) => {
