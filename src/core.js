@@ -63,4 +63,5 @@ export const LANGUAGES = [
   ["sl", "Slovenščina"],
   ["lv", "Latviešu"],
   ["el", "Ελληνικά"],
+  ["ja", "日本語"],
 ];

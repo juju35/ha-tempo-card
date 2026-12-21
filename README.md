@@ -42,7 +42,8 @@ The cards work on top of the integrations you already use — [RTE Tempo](https:
 - Detail button on the mini card (top right): it switches the mini card to the full card's content and back; a click anywhere outside the card brings the compact view back
 - Click any value to open its Home Assistant history (more-info dialog)
 - Visual editor in the dashboard UI for both cards (no YAML needed)
-- Light and dark mode, English, French, German, Spanish, Serbian (Cyrillic and Latin), Italian, Dutch, European Portuguese, Polish, Romanian, Danish, Swedish, Bulgarian, Russian, Ukrainian, Hungarian, Slovak, Czech, Slovenian, Latvian and Greek
+- Light and dark mode, English, French, German, Spanish, Serbian (Cyrillic and Latin), Italian, Dutch, European Portuguese, Polish, Romanian, Danish, Swedish, Bulgarian, Russian, Ukrainian, Hungarian, Slovak, Czech, Slovenian, Latvian, Greek and Japanese
+- **Japan (JEPX)**: with the Japan sensors of the éCO2mix fork the same cards show the JEPX spot price: the day's level (cheap, normal, expensive) from its average, the current 30-minute slot, today's 48 slots and the regulated tariff (see [Japan](#japan-mode-jepx))
 - Single file, no external dependency
 
 ## Supported integrations
@@ -54,6 +55,7 @@ The cards work on top of the integrations you already use — [RTE Tempo](https:
 | <img src="https://raw.githubusercontent.com/juju35/ha-tempo-card/main/images/tempo.png" alt="" width="16"> [EDF Tempo](https://github.com/chrisbansart/ha_tempo) (custom, `tempo`) | Color of today and tomorrow and current period (attributes of its sensor) |
 | <img src="https://raw.githubusercontent.com/juju35/ha-tempo-card/main/images/linkytic.png" alt="" width="16"> [Linky TIC](https://github.com/hekmon/linkytic) (custom, `linkytic`) | Historic mode: the six Tempo indexes (`BBRHCJB` … `BBRHPJR`), current period (`PTEC`) and tomorrow's color (`DEMAIN`); standard mode: indexes `EASF01`-`EASF06`, the tariff label (`LTARF`) and the colors of today and tomorrow from the status register (`STGE`) |
 | [ZLinky_TIC](https://www.zigbee2mqtt.io/devices/ZLinky_TIC.html) in Zigbee2MQTT (`mqtt`) | Indexes `current_tier1`-`6_summ_delivered`, current period (`active_register_tier_delivered` / `current_price`) and tomorrow's color (`tomorrow_color`) |
+| [éCO2mix](https://github.com/AudricSan/ha-eco2mix) (custom fork, `eco2mix`) | **Japan**: the JEPX spot price sensor (current 30-minute slot, today's and tomorrow's slots and averages) and the regulated tariff sensor, found by their translation keys (`jp_spot_price`, `jp_regulated_price`) and grouped by device, one area per device; with several areas, `area` picks one. See [Japan](#japan-mode-jepx) |
 | Any other entity | Set `today_entity`, `tomorrow_entity`, `offpeak_entity`, `indexes`, `prices` or `days_left` (templates, utility meters, other integrations…) |
 
 When several integrations provide the same information, the Tempo services come first (RTE Tempo, Tarif EDF, EDF Tempo), then the meter. The cost needs meter indexes recorded in the long-term statistics (energy sensors with a `state_class`, as all of the above are). Details in [How it works](#how-it-works).
@@ -187,7 +189,13 @@ language: fr
 | `prices` | both | EDF regulated prices | Price per kWh of each period, same keys as `indexes`: a number or a price entity. Without it, Tarif EDF's prices when installed, otherwise the EDF regulated Tempo prices incl. VAT of 1 August 2026 (0.1356 / 0.1654 blue, 0.1536 / 0.1921 white, 0.1615 / 0.7295 red, off-peak / peak, CRE deliberation 2026-147); a price entity that is unavailable falls back to these |
 | `subscription` | both | — | Monthly subscription, added to the month's cost (and its daily share to today's) |
 | `currency` | both | `EUR` | Currency of the prices (ISO 4217 code, e.g. `EUR`, `CHF`) |
-| `language` | both | Auto | Force language: `fr`, `en`, `de`, `es`, `sr`, `sr-Latn`, `it`, `nl`, `pt`, `pl`, `ro`, `da`, `sv`, `bg`, `ru`, `uk`, `hu`, `sk`, `cs`, `sl`, `lv` or `el` (auto-detects from HA settings) |
+| `source` | both | `auto` | `auto`: the card switches to Japan when a JEPX spot price sensor is found, else it is the Tempo card; `tempo` forces France, `jepx` forces Japan (see [Japan](#japan-mode-jepx)) |
+| `spot_entity` | both | Discovered | Japan only: the JEPX spot price sensor of the éCO2mix fork (its state is the price of the current 30-minute slot, its attributes `today` and `tomorrow` hold the slots) |
+| `regulated_entity` | both | Discovered | Japan only: the regulated tariff sensor of the éCO2mix fork; without it the card shows the grid built into it for the area |
+| `area` | both | First area found | Japan only: the area to show when there are several (`tokyo`, `kansai`…), as the éCO2mix fork names them; it also picks the built-in tariff grid |
+| `jepx_cheap` | both | `20` | Japan only: JPY/kWh below which the day (its average price) and a slot are **cheap** (blue) |
+| `jepx_expensive` | both | `35` | Japan only: JPY/kWh from which the day (its average price) and a slot are **expensive** (red); between the two, normal (white) |
+| `language` | both | Auto | Force language: `fr`, `en`, `de`, `es`, `sr`, `sr-Latn`, `it`, `nl`, `pt`, `pl`, `ro`, `da`, `sv`, `bg`, `ru`, `uk`, `hu`, `sk`, `cs`, `sl`, `lv`, `el` or `ja` (auto-detects from HA settings) |
 
 > [!NOTE]
 > Check the default prices against your bill: they change a few times a year, and other suppliers sell Tempo-like offers at other prices.
@@ -242,6 +250,14 @@ With the season and the cost folded (`collapsed: [season, cost]`):
 |---|---|
 | <img src="https://raw.githubusercontent.com/juju35/ha-tempo-card/main/screenshots/card-folded.png" alt="tempo card folded" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-tempo-card/main/screenshots/card-folded-dark.png" alt="tempo card folded dark" width="400"> |
 
+### Japan (JEPX)
+
+The same card with the Japan sensors of the éCO2mix fork: the current price in the header, the day's level from its average, the 30-minute slot, today's 48 slots and the regulated tariff:
+
+| Light | Dark |
+|---|---|
+| <img src="https://raw.githubusercontent.com/juju35/ha-tempo-card/main/screenshots/card-japan.png" alt="japan card" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-tempo-card/main/screenshots/card-japan-dark.png" alt="japan card dark" width="400"> |
+
 ### Tempo Mini Card
 
 The two days and the current period; the detail button (top right) opens the full card's content:
@@ -281,6 +297,17 @@ A Tempo season runs from 1 September to 31 August with 22 red days (1 November t
 ### Cost estimation
 
 The energy of each index is read from the long-term statistics (`recorder/statistics_during_period`, daily `change` since the first day of the month), refreshed every five minutes: today's energy is the change since midnight, the month's the change since the first day. Each index is multiplied by the price of its color and period, and the monthly subscription (optional) is added to the month (its daily share to today). Index units in Wh or MWh are converted to kWh by Home Assistant. The result is an estimate: it uses the current prices for the whole month and leaves out taxes billed apart.
+
+### Japan mode (JEPX)
+
+With the Japan sensors of the [éCO2mix](https://github.com/AudricSan/ha-eco2mix) fork the cards switch to Japan on their own (`source: jepx` forces it, `source: tempo` brings France back). The spot price comes from that integration, the card never fetches anything. The blue / white / red colors and the pictures stay; the levels read **Cheap**, **Normal** and **Expensive** (安い, 普通, 高い).
+
+- **Discovery**: the sensors are found in the entity registry by platform (`eco2mix`) and translation key (`jp_spot_price`, `jp_regulated_price`), grouped by device: one area per device, `area` picks one, `spot_entity` and `regulated_entity` override.
+- **Day level**: the average spot price of the day (JPY/kWh) against `jepx_cheap` (default 20) and `jepx_expensive` (default 35): below 20 blue, from 20 white, from 35 red. The day is the Japanese calendar day (00:00 to 24:00, Asia/Tokyo). Tomorrow reads *Not published yet (around 10:00)* until JEPX publishes it.
+- **Header and picture**: the subtitle shows the price of the current 30-minute slot; the sun, the faster current and the warning of a red day show while that price is above today's average, the moon otherwise.
+- **Period section**: the current 30-minute slot, with its bounds, progress, countdown and price, the next slot's price (tomorrow's first slot at 23:30 once published) and the cheapest slot left today, or tomorrow's when published and cheaper.
+- **Season section** becomes **today's 48 slots**: a bar chart, tomorrow's below it once published, each bar colored by the same thresholds, the current slot outlined, the price in the tooltip. It keeps the key `season` (`collapsed`, `show_season`).
+- **Cost section** becomes the **regulated tariff** (`cost`, `show_cost`): retailer, plan, tiers and date of effect, from the regulated sensor when there is one, otherwise from the grid of the ten areas built into the card. The fuel cost adjustment and the renewable energy surcharge are not included. No consumption cost is computed.
 
 ## Development
 
@@ -330,6 +357,7 @@ The cards auto-detect the language from your Home Assistant settings. Currently 
 | Slovenščina | `sl` |
 | Latviešu | `lv` |
 | Ελληνικά | `el` |
+| 日本語 | `ja` |
 
 Contributions for additional languages are welcome!
 
