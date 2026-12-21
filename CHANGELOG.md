@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 - 2026-12-22
+
+### Features
+- **Japan (JEPX) mode** for the Tempo card and the Tempo mini card: with the Japan sensors of the éCO2mix fork (found in the entity registry by platform and translation key, grouped by device; new `area`, `spot_entity`, `regulated_entity` and `source` options) the cards show the JEPX spot price. The day level comes from the day's average price with two thresholds, `jepx_cheap` (20 JPY/kWh) and `jepx_expensive` (35), both in the visual editor; the blue / white / red colors stay and the levels read **Cheap**, **Normal**, **Expensive**. The subtitle shows the price of the current 30-minute slot; the period section follows that slot (countdown, next slot, cheapest slot left); the season section becomes today's 48 slots (tomorrow's below once published, around 10:00 JST); the cost section becomes the regulated tariff, from the integration's sensor or from a grid of the ten areas built into the card. The French card is unchanged when no Japan sensor is found.
+- **Japanese** (`ja`, 日本語): the cards and their visual editors.
+
 ## 1.1.10 - 2026-12-10
 
 ### Fixes

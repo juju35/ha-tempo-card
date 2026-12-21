@@ -356,3 +356,23 @@ export const BANNER_STYLE = `
   @container tc-card (max-width: 250px) { .tc-art { display: none; } .htext { right: 36px; } }
   @media (prefers-reduced-motion: reduce) { .tc-cloud, .tc-star, .banner .type-icon, .banner .scene * { animation: none !important; } }
 `;
+
+// Japan only (appended to the card's styles in that mode): the wide tile, the chart of the 48 slots, the tariff grid.
+export const JP_STYLE = `
+  .tile.wide { grid-column: 1 / -1; }
+  .jp-chart { display: flex; flex-direction: column; gap: 4px; }
+  .jp-head { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--secondary-text-color); margin-top: 2px; }
+  .jp-head span:first-child { color: var(--primary-text-color); font-weight: 500; }
+  .jp-bars { display: flex; align-items: flex-end; gap: 1px; height: 52px; }
+  .jb { flex: 1 1 0; min-width: 0; border-radius: 2px 2px 0 0; background: var(--c); }
+  .jb.past { opacity: .45; }
+  .jb.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; position: relative; z-index: 1; }
+  .jb:hover { filter: brightness(1.2); }
+  .jp-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--secondary-text-color); }
+  .jp-plan { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; }
+  .jp-plan .p { font-size: 15px; font-weight: 500; }
+  .jp-plan .muted { color: var(--secondary-text-color); }
+  .tariff { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; font-size: 12px; }
+  .tariff .v { text-align: right; font-weight: 500; white-space: nowrap; }
+  .jp-note { font-size: 11px; }
+`;

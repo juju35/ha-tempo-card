@@ -2,7 +2,7 @@
 // Every capture has a twin in the other theme ("-dark" for a light capture, "-light" for a dark one)
 // that shows exactly the same state: only the theme differs (checked by test/screenshots.test.mjs).
 // `now` is the instant the page lives at (Playwright clock), so countdowns and dates stay the same on every run.
-import { AFTERNOON, MORNING, NIGHT, blueDay, offPeak, pending, redDay, whiteDay } from "./mock-states.mjs";
+import { AFTERNOON, JP_NOW, MORNING, NIGHT, blueDay, offPeak, pending, redDay, whiteDay } from "./mock-states.mjs";
 
 const full = (file, theme, extra = {}) => ({ file, type: "tempo-card", theme, width: 460, now: AFTERNOON, config: {}, ...extra });
 const mini = (file, theme, extra = {}) => ({ file, type: "tempo-mini-card", theme, width: 380, now: AFTERNOON, config: {}, ...extra });
@@ -12,6 +12,8 @@ export const shots = [
   full("card-dark", "dark"),
   full("card-folded", "light", { config: { collapsed: ["season", "cost"] } }),
   full("card-folded-dark", "dark", { config: { collapsed: ["season", "cost"] } }),
+  full("card-japan", "light", { now: JP_NOW, variant: "jp" }),
+  full("card-japan-dark", "dark", { now: JP_NOW, variant: "jp" }),
   mini("mini-card", "light"),
   mini("mini-card-dark", "dark"),
   mini("mini-card-zoom", "light", { width: 460, clicks: [".zoom"] }),
