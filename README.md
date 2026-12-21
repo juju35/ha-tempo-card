@@ -43,7 +43,7 @@ The cards work on top of the integrations you already use — [RTE Tempo](https:
 - Click any value to open its Home Assistant history (more-info dialog)
 - Visual editor in the dashboard UI for both cards (no YAML needed)
 - Light and dark mode, English, French, German, Spanish, Serbian (Cyrillic and Latin), Italian, Dutch, European Portuguese, Polish, Romanian, Danish, Swedish, Bulgarian, Russian, Ukrainian, Hungarian, Slovak, Czech, Slovenian, Latvian, Greek and Japanese
-- **Japan (JEPX)**: with the Japan sensors of the éCO2mix fork the same cards show the JEPX spot price: the day's level (cheap, normal, expensive) from its average, the current 30-minute slot, today's 48 slots and the regulated tariff (see [Japan](#japan-mode-jepx))
+- **Japan (JEPX)**: with `source: jepx` and the Japan sensors of the éCO2mix fork, the same cards show the JEPX spot price: the day's level (cheap, normal, expensive) from its average, the current 30-minute slot, today's 48 slots and the regulated tariff (see [Japan](#japan-mode-jepx))
 - Single file, no external dependency
 
 ## Supported integrations
@@ -189,7 +189,7 @@ language: fr
 | `prices` | both | EDF regulated prices | Price per kWh of each period, same keys as `indexes`: a number or a price entity. Without it, Tarif EDF's prices when installed, otherwise the EDF regulated Tempo prices incl. VAT of 1 August 2026 (0.1356 / 0.1654 blue, 0.1536 / 0.1921 white, 0.1615 / 0.7295 red, off-peak / peak, CRE deliberation 2026-147); a price entity that is unavailable falls back to these |
 | `subscription` | both | — | Monthly subscription, added to the month's cost (and its daily share to today's) |
 | `currency` | both | `EUR` | Currency of the prices (ISO 4217 code, e.g. `EUR`, `CHF`) |
-| `source` | both | `auto` | `auto`: the card switches to Japan when a JEPX spot price sensor is found, else it is the Tempo card; `tempo` forces France, `jepx` forces Japan (see [Japan](#japan-mode-jepx)) |
+| `source` | both | `tempo` | `tempo`: the EDF Tempo card (France); `jepx`: the Japan mode. The card never changes mode on its own, whatever the sensors found (see [Japan](#japan-mode-jepx)) |
 | `spot_entity` | both | Discovered | Japan only: the JEPX spot price sensor of the éCO2mix fork (its state is the price of the current 30-minute slot, its attributes `today` and `tomorrow` hold the slots) |
 | `regulated_entity` | both | Discovered | Japan only: the regulated tariff sensor of the éCO2mix fork; without it the card shows the grid built into it for the area |
 | `area` | both | First area found | Japan only: the area to show when there are several (`tokyo`, `kansai`…), as the éCO2mix fork names them; it also picks the built-in tariff grid |
@@ -252,7 +252,7 @@ With the season and the cost folded (`collapsed: [season, cost]`):
 
 ### Japan (JEPX)
 
-The same card with the Japan sensors of the éCO2mix fork: the current price in the header, the day's level from its average, the 30-minute slot, today's 48 slots and the regulated tariff:
+The same card with `source: jepx` and the Japan sensors of the éCO2mix fork: the current price in the header, the day's level from its average, the 30-minute slot, today's 48 slots and the regulated tariff:
 
 | Light | Dark |
 |---|---|
@@ -300,7 +300,7 @@ The energy of each index is read from the long-term statistics (`recorder/statis
 
 ### Japan mode (JEPX)
 
-With the Japan sensors of the [éCO2mix](https://github.com/AudricSan/ha-eco2mix) fork the cards switch to Japan on their own (`source: jepx` forces it, `source: tempo` brings France back). The spot price comes from that integration, the card never fetches anything. The blue / white / red colors and the pictures stay; the levels read **Cheap**, **Normal** and **Expensive** (安い, 普通, 高い).
+With the Japan sensors of the [éCO2mix](https://github.com/AudricSan/ha-eco2mix) fork, set `source: jepx` (**Source** in the visual editor) to show Japan. Without it the card stays the EDF Tempo one, even when the Japan sensors are there. The spot price comes from that integration, the card never fetches anything. The blue / white / red colors and the pictures stay; the levels read **Cheap**, **Normal** and **Expensive** (安い, 普通, 高い).
 
 - **Discovery**: the sensors are found in the entity registry by platform (`eco2mix`) and translation key (`jp_spot_price`, `jp_regulated_price`), grouped by device: one area per device, `area` picks one, `spot_entity` and `regulated_entity` override.
 - **Day level**: the average spot price of the day (JPY/kWh) against `jepx_cheap` (default 20) and `jepx_expensive` (default 35): below 20 blue, from 20 white, from 35 red. The day is the Japanese calendar day (00:00 to 24:00, Asia/Tokyo). Tomorrow reads *Not published yet (around 10:00)* until JEPX publishes it.

@@ -55,17 +55,16 @@ export const jpZones = (hass) =>
     .sort((a, b) => (a.area < b.area ? -1 : a.area > b.area ? 1 : a.spot < b.spot ? -1 : 1));
 
 // The Japan sources the card reads, or null for the French card: { area, spot, regulated } (entity ids, the options
-// first). Japan when a spot price sensor is found (or set) or `source: jepx` forces it; `source: tempo` forces France.
+// first). Japan only with `source: jepx`: finding its sensors never switches a card on its own.
 export const jpSources = (hass, config) => {
   const c = config || {};
-  if (c.source === "tempo") return null;
+  if (c.source !== "jepx") return null;
   const opt = (v) => (typeof v === "string" && v.includes(".") ? v : null);
   const zones = jpZones(hass);
   const want = String(c.area ?? "").trim().toLowerCase();
   const own = opt(c.spot_entity);
   const zone = (own ? zones.find((z) => z.spot === own) : want ? zones.find((z) => z.area === want) : zones[0]) ?? null;
   const spot = own || zone?.spot || null;
-  if (!spot && c.source !== "jepx") return null;
   const area = String(hass.states[spot]?.attributes?.area || want || zone?.area || "").toLowerCase();
   return { area, spot, regulated: opt(c.regulated_entity) || zone?.regulated || null };
 };

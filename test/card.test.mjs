@@ -536,7 +536,7 @@ const jpHass = ({ patch = {}, drop = [], tomorrow = true, extraEntities = {}, ex
   }
   return { states: st, entities: ents, config: d.hassConfig };
 };
-const jpCard = (config = {}, { now = JP_NOW, mini = false, ...opts } = {}) => newCard(config, { now, mini, hass: jpHass(opts) });
+const jpCard = (config = {}, { now = JP_NOW, mini = false, ...opts } = {}) => newCard({ source: "jepx", ...config }, { now, mini, hass: jpHass(opts) });
 // [color class, aria label] of the today / tomorrow tile.
 const dayTile = (card, key) => {
   const m = html(card).match(new RegExp(`<div class="day c-(\\w+)[^"]*"[^>]*aria-label="(${key === "today" ? "Today" : "Tomorrow"}: [^"]*)"`));
@@ -544,7 +544,7 @@ const dayTile = (card, key) => {
 };
 
 test("Japan: the zones of the éCO2mix integration are found by platform and translation key, grouped by device", () => {
-  assert.deepEqual(plain(tc.jpSources(jpHass(), {})), { area: "tokyo", spot: JP_SPOT, regulated: JP_REGULATED });
+  assert.deepEqual(plain(tc.jpSources(jpHass(), { source: "jepx" })), { area: "tokyo", spot: JP_SPOT, regulated: JP_REGULATED });
   // Another zone: the first by name, or the one asked for by `area`; other sensors of the integration are not zones.
   const k = (id) => `sensor.kansai_${id}`;
   const two = jpHass({
@@ -559,19 +559,18 @@ test("Japan: the zones of the éCO2mix integration are found by platform and tra
       "sensor.tokyo_other": { entity_id: "sensor.tokyo_other", state: "5", attributes: {} },
     },
   });
-  assert.deepEqual(plain(tc.jpSources(two, {})), { area: "kansai", spot: k("spot"), regulated: k("reg") });
-  assert.equal(tc.jpSources(two, { area: "Tokyo" }).spot, JP_SPOT);
-  assert.equal(tc.jpSources(two, { area: "tokyo" }).regulated, JP_REGULATED);
-  assert.equal(tc.jpSources(two, { area: "hokkaido" }), null);
+  assert.deepEqual(plain(tc.jpSources(two, { source: "jepx" })), { area: "kansai", spot: k("spot"), regulated: k("reg") });
+  assert.equal(tc.jpSources(two, { source: "jepx", area: "Tokyo" }).spot, JP_SPOT);
+  assert.equal(tc.jpSources(two, { source: "jepx", area: "tokyo" }).regulated, JP_REGULATED);
+  assert.deepEqual(plain(tc.jpSources(two, { source: "jepx", area: "hokkaido" })), { area: "hokkaido", spot: null, regulated: null });
   // The options come first.
-  assert.equal(tc.jpSources(two, { spot_entity: JP_SPOT, regulated_entity: "sensor.mine" }).regulated, "sensor.mine");
+  assert.equal(tc.jpSources(two, { source: "jepx", spot_entity: JP_SPOT, regulated_entity: "sensor.mine" }).regulated, "sensor.mine");
 });
 
-test("Japan: no Japan sensor means the French card, `source` forces either one", () => {
+test("Japan: only `source: jepx` shows it, never the sensors found", () => {
   assert.equal(tc.jpSources(makeHass(), {}), null);
-  assert.equal(tc.jpSources(makeHass(), { area: "tokyo" }), null);
-  assert.equal(tc.jpSources(jpHass(), { source: "tempo" }), null);
-  assert.equal(tc.jpSources(jpHass(), { source: "auto" }).spot, JP_SPOT);
+  for (const config of [{}, { source: "tempo" }, { source: "auto" }, { area: "tokyo" }, { spot_entity: JP_SPOT }]) assert.equal(tc.jpSources(jpHass(), config), null);
+  assert.equal(tc.jpSources(jpHass(), { source: "jepx" }).spot, JP_SPOT);
   assert.deepEqual(plain(tc.jpSources(makeHass(), { source: "jepx", area: "kansai" })), { area: "kansai", spot: null, regulated: null });
 });
 
@@ -750,7 +749,7 @@ test("Japan: the card redraws when the price changes, and a sensor not yet refre
   assert.deepEqual(dayTile(night.card, "tomorrow"), ["unknown", "Tomorrow: Not published yet (around 10:00)"]);
 });
 
-test("Japan: French behaviour is unchanged without a Japan sensor, or when French is forced", async () => {
+test("Japan: French behaviour is unchanged, with or without the Japan sensors", async () => {
   const base = html((await newCard()).card);
   assert.doesNotMatch(base, /jp-|JEPX|Cheap|Above average/);
   assert.match(base, /EDF Tempo/);
@@ -758,20 +757,20 @@ test("Japan: French behaviour is unchanged without a Japan sensor, or when Frenc
   const co2 = { entity_id: "sensor.eco2mix_co2", platform: "eco2mix", translation_key: "co2_rate" };
   const french = await newCard({}, { hass: { entities: { ...entities, [co2.entity_id]: co2 }, states: { ...states, [co2.entity_id]: { entity_id: co2.entity_id, state: "40", attributes: {} } } } });
   assert.equal(html(french.card), base);
-  // Forced to France with the Japan sensors there: the same card, from its own sensors.
+  // With the Japan sensors there: the same card, from its own sensors.
   const both = { entities: { ...entities, ...jp.entities }, states: { ...states, ...jp.states } };
-  assert.equal(html((await newCard({ source: "tempo" }, { hass: both })).card), base);
+  for (const config of [{}, { source: "tempo" }]) assert.equal(html((await newCard(config, { hass: both })).card), base);
   const mini = html((await newCard({}, { mini: true })).card);
-  assert.equal(html((await newCard({ source: "tempo" }, { mini: true, hass: both })).card), mini);
+  assert.equal(html((await newCard({}, { mini: true, hass: both })).card), mini);
 });
 
 test("Japan: the editor lists the new options and keeps the YAML minimal", () => {
-  assert.deepEqual(plain(tc.cleanConfig({ source: "auto", jepx_cheap: 20, jepx_expensive: 35, area: "" })), {});
+  assert.deepEqual(plain(tc.cleanConfig({ source: "tempo", jepx_cheap: 20, jepx_expensive: 35, area: "" })), {});
   assert.deepEqual(plain(tc.cleanConfig({ source: "jepx", jepx_cheap: 18, jepx_expensive: 35, area: "kansai" })), { source: "jepx", jepx_cheap: 18, area: "kansai" });
   for (const Editor of [tc.TempoCardEditor, tc.TempoMiniCardEditor]) {
     const ed = new Editor();
     ed.hass = jpHass();
-    ed.setConfig({});
+    ed.setConfig({ source: "jepx" });
     const names = ed._form.schema.map((f) => f.name);
     for (const n of ["source", "spot_entity", "regulated_entity", "area", "jepx_cheap", "jepx_expensive"]) assert.ok(names.includes(n), n);
     assert.equal(ed._form.data.jepx_cheap, 20);
@@ -780,7 +779,7 @@ test("Japan: the editor lists the new options and keeps the YAML minimal", () =>
   }
 });
 
-// The editor's fields follow the mode the card computes: Japan when its sensors are found (or `source: jepx`), else France.
+// The editor's fields follow the mode the card computes: Japan with `source: jepx`, else France.
 const FRENCH_ONLY = ["today_entity", "tomorrow_entity", "offpeak_entity", "offpeak_hours", "indexes", "prices", "subscription", "currency", "days_left_entities"];
 const JP_ONLY = ["spot_entity", "regulated_entity", "area", "jepx_cheap", "jepx_expensive"];
 const editorOf = (Editor, hass, config = {}) => {
@@ -793,7 +792,7 @@ const editorOf = (Editor, hass, config = {}) => {
 
 test("Japan: the editor shows the Japan fields only, in both cards", () => {
   for (const Editor of [tc.TempoCardEditor, tc.TempoMiniCardEditor]) {
-    for (const [hass, config] of [[jpHass(), {}], [makeHass(), { source: "jepx" }]]) {
+    for (const [hass, config] of [[jpHass(), { source: "jepx" }], [makeHass(), { source: "jepx" }]]) {
       const { names, field } = editorOf(Editor, hass, config);
       for (const n of FRENCH_ONLY) assert.ok(!names().includes(n), n);
       for (const n of ["title", "source", ...JP_ONLY, "illustration", "show_title", "show_subtitle", "show_period", "show_season", "show_cost", "illustration_theme", "collapsed", "language"]) assert.ok(names().includes(n), n);
@@ -810,12 +809,12 @@ test("Japan: the editor's area list is the discovered areas, and it says which e
     extraEntities: { [k]: { entity_id: k, platform: "eco2mix", device_id: "kansai", translation_key: "jp_spot_price" } },
     extraStates: { [k]: { entity_id: k, state: "10", attributes: { area: "kansai" } } },
   });
-  const opts = (config) => plain(editorOf(tc.TempoCardEditor, two, config).field("area").selector.select.options);
+  const opts = (config) => plain(editorOf(tc.TempoCardEditor, two, { source: "jepx", ...config }).field("area").selector.select.options);
   assert.deepEqual(opts({}), [{ value: "", label: "Automatic" }, { value: "kansai", label: "Kansai" }, { value: "tokyo", label: "Tokyo" }]);
   assert.deepEqual(opts({ language: "ja" }).map((o) => o.label), ["自動", "関西", "東京"]);
-  // An area set in YAML stays listed (the card is in Japan mode with it only when forced: no zone has that area).
-  assert.ok(opts({ source: "jepx", area: "hokkaido" }).some((o) => o.value === "hokkaido"));
-  const helper = (config, name) => editorOf(tc.TempoCardEditor, jpHass(), config).ed._form.computeHelper({ name });
+  // An area set in YAML stays listed (no zone has that area).
+  assert.ok(opts({ area: "hokkaido" }).some((o) => o.value === "hokkaido"));
+  const helper = (config, name) => editorOf(tc.TempoCardEditor, jpHass(), { source: "jepx", ...config }).ed._form.computeHelper({ name });
   assert.equal(helper({}, "spot_entity"), `Detected: ${JP_SPOT}`);
   assert.equal(helper({}, "regulated_entity"), `Detected: ${JP_REGULATED}`);
   assert.equal(helper({ language: "ja" }, "spot_entity"), `自動検出：${JP_SPOT}`);
@@ -823,12 +822,12 @@ test("Japan: the editor's area list is the discovered areas, and it says which e
 });
 
 test("Japan: the editor words the options the Japan way", () => {
-  const { ed, field } = editorOf(tc.TempoMiniCardEditor, jpHass(), {});
+  const { ed, field } = editorOf(tc.TempoMiniCardEditor, jpHass(), { source: "jepx" });
   assert.equal(ed._form.computeLabel({ name: "show_period" }), "Current 30-minute slot");
   assert.equal(ed._form.computeLabel({ name: "show_season" }), "Today's 48 slots");
   assert.equal(ed._form.computeLabel({ name: "show_cost" }), "Regulated tariff");
   assert.deepEqual(plain(field("collapsed").selector.select.options).map((o) => o.label), ["Current 30-minute slot", "Today's 48 slots", "Regulated tariff"]);
-  const ja = editorOf(tc.TempoCardEditor, jpHass(), { language: "ja" }).ed;
+  const ja = editorOf(tc.TempoCardEditor, jpHass(), { source: "jepx", language: "ja" }).ed;
   assert.equal(ja._form.computeLabel({ name: "show_period" }), "現在の30分コマ");
   assert.equal(ja._form.computeLabel({ name: "show_season" }), "今日の48コマ");
   assert.equal(ja._form.computeLabel({ name: "show_cost" }), "規制料金");
@@ -841,14 +840,14 @@ test("France: the editor keeps its original fields, plus the source", () => {
     for (const n of JP_ONLY) assert.ok(!names().includes(n), n);
     assert.equal(ed._form.computeLabel({ name: "show_period" }), "Current period");
     assert.deepEqual(plain(field("collapsed").selector.select.options).map((o) => o.label), ["Current period", "Season days left", "Estimated cost"]);
-    // `source: tempo` keeps the French fields with the Japan sensors there.
-    const forced = editorOf(Editor, jpHass(), { source: "tempo" }).names();
+    // The French fields stay with the Japan sensors there.
+    const forced = editorOf(Editor, jpHass(), {}).names();
     assert.ok(forced.includes("today_entity") && !forced.includes("spot_entity"));
   }
 });
 
 test("the editor's fields follow `source`, and the YAML stays minimal", () => {
-  const { ed, names } = editorOf(tc.TempoCardEditor, jpHass(), {});
+  const { ed, names } = editorOf(tc.TempoCardEditor, jpHass(), { source: "jepx" });
   assert.ok(names().includes("spot_entity"));
   const change = (value) => {
     ed._form.listeners["value-changed"]({ detail: { value }, stopPropagation() {} });
@@ -857,12 +856,12 @@ test("the editor's fields follow `source`, and the YAML stays minimal", () => {
     ed.setConfig(config);
     return config;
   };
-  assert.deepEqual(change({ ...ed._form.data, source: "tempo" }), { source: "tempo" });
+  assert.deepEqual(change({ ...ed._form.data, source: "tempo" }), {});
   assert.ok(names().includes("today_entity") && !names().includes("spot_entity"));
-  assert.deepEqual(change({ ...ed._form.data, source: "auto" }), {});
+  assert.deepEqual(change({ ...ed._form.data, source: "jepx" }), { source: "jepx" });
   assert.ok(names().includes("spot_entity") && !names().includes("today_entity"));
-  assert.deepEqual(change({ ...ed._form.data, area: "tokyo", jepx_cheap: 18 }), { area: "tokyo", jepx_cheap: 18 });
-  assert.deepEqual(change({ ...ed._form.data, area: "" }), { jepx_cheap: 18 });
+  assert.deepEqual(change({ ...ed._form.data, area: "tokyo", jepx_cheap: 18 }), { source: "jepx", area: "tokyo", jepx_cheap: 18 });
+  assert.deepEqual(change({ ...ed._form.data, area: "" }), { source: "jepx", jepx_cheap: 18 });
   const french = editorOf(tc.TempoCardEditor, makeHass(), {});
   french.ed._form.listeners["value-changed"]({ detail: { value: { ...french.ed._form.data, source: "jepx" } }, stopPropagation() {} });
   french.ed.setConfig(plain(french.ed.events.at(-1).detail.config));

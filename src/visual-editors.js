@@ -8,7 +8,7 @@ import { JP_CHEAP, JP_EXPENSIVE, jpAreaName, jpSources, jpZones } from "./japan.
 // The Japan mode words three options differently (the same jp_ keys as the card's sections).
 export const JP_EDITOR_KEYS = { show_period: "jp_show_period", show_season: "jp_season", show_cost: "jp_cost" };
 
-export const DEFAULTS = { source: "auto", jepx_cheap: JP_CHEAP, jepx_expensive: JP_EXPENSIVE, illustration: true, illustration_theme: "auto", show_title: true, show_subtitle: true, show_period: true, show_season: true, show_cost: true, zoom: true, collapsed: [], currency: "EUR" };
+export const DEFAULTS = { source: "tempo", jepx_cheap: JP_CHEAP, jepx_expensive: JP_EXPENSIVE, illustration: true, illustration_theme: "auto", show_title: true, show_subtitle: true, show_period: true, show_season: true, show_cost: true, zoom: true, collapsed: [], currency: "EUR" };
 
 export class TempoCardEditor extends HTMLElement {
   static get toggles() {
@@ -56,13 +56,13 @@ export class TempoCardEditor extends HTMLElement {
     const tr = (k) => this._label(k);
     const sensor = { entity: { domain: ["sensor", "binary_sensor"] } };
     const expandable = (name, icon, schema) => ({ type: "expandable", name, title: tr(name), icon, schema });
-    const source = { name: "source", selector: { select: { mode: "dropdown", options: ["auto", "tempo", "jepx"].map((value) => ({ value, label: tr(`source_${value}`) })) } } };
+    const source = { name: "source", selector: { select: { mode: "dropdown", options: ["tempo", "jepx"].map((value) => ({ value, label: tr(`source_${value}`) })) } } };
     const toggles = { type: "grid", name: "", schema: this.constructor.toggles.map((name) => ({ name, selector: { boolean: {} } })) };
     const theme = { name: "illustration_theme", selector: { select: { mode: "dropdown", options: ["auto", "day", "night"].map((value) => ({ value, label: tr(`theme_${value}`) })) } } };
     // The mini card too: its detail button shows the full card's content with this same configuration.
     const collapsed = { name: "collapsed", selector: { select: { multiple: true, mode: "list", options: SECTIONS.map((value) => ({ value, label: tr(`show_${value}`) })) } } };
     const language = { name: "language", selector: { select: { mode: "dropdown", options: [{ value: "", label: tr("lang_auto") }, ...LANGUAGES.map(([value, label]) => ({ value, label }))] } } };
-    // Japan (JEPX, éCO2mix): the card switches to it on its own when the sensors are found; only its options are listed.
+    // Japan (JEPX, éCO2mix), chosen with `source: jepx`: only its options are listed.
     if (this._jp()) {
       const eco = { entity: { integration: "eco2mix", domain: "sensor" } };
       return [
