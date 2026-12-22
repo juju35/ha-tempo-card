@@ -163,13 +163,11 @@ export const SUN_RAYS = Array.from({ length: 12 }, (_, i) => {
 export const SPARKLE = (x, y, r) =>
   `M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`;
 export const WIRE = "M43.5 38.5Q60 64 75.5 68";
-// In the banner (`banner`), the picture is framed down to the pylon's feet and widened to the left, where the line
-// comes in from afar and carries the current too. `uid` keeps the ids of each card's gradients apart on a page with
-// several cards.
-export const LEAD = "M16.5 40.5Q-16 44 -58 74";
-export const sceneSvg = (color, period, uid = "0", banner = false) =>
+// Shown with `illustration: false`; the banner has its own picture (bannerSceneSvg). `uid` keeps the ids of each card's
+// gradients apart on a page with several cards.
+export const sceneSvg = (color, period, uid = "0") =>
   (
-    `<svg class="scene c-${color || "unknown"} p-${period}" viewBox="${banner ? "-60 -1 180 91" : "0 0 120 100"}" aria-hidden="true"><defs>` +
+    `<svg class="scene c-${color || "unknown"} p-${period}" viewBox="0 0 120 100" aria-hidden="true"><defs>` +
   '<radialGradient id="tc-floor" cx=".5" cy=".5" r=".5"><stop offset="0" class="floor-stop" stop-opacity=".45"/><stop offset="1" class="floor-stop" stop-opacity="0"/></radialGradient>' +
   '<linearGradient id="tc-steel" gradientUnits="userSpaceOnUse" x1="18" y1="0" x2="42" y2="0"><stop offset="0" stop-color="#8d98a5"/><stop offset=".45" stop-color="#c9d0d8"/><stop offset="1" stop-color="#7d8894"/></linearGradient>' +
   '<linearGradient id="tc-front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe4ea"/></linearGradient>' +
@@ -196,9 +194,7 @@ export const sceneSvg = (color, period, uid = "0", banner = false) =>
   '<rect x="18.6" y="47.4" width="1.8" height="3" rx=".9"/><rect x="39.6" y="47.4" width="1.8" height="3" rx=".9"/></g>' +
   '<rect class="foot" x="18.5" y="87" width="6" height="3" rx="1"/><rect class="foot" x="35.5" y="87" width="6" height="3" rx="1"/>' +
   // The line and the current.
-  (banner
-      ? `<path class="wire" d="${LEAD}"/><path class="flow glow" d="${LEAD}" filter="url(#tc-blur)"/><path class="flow beads" d="${LEAD}"/>`
-      : '<path class="wire" d="M16.5 40.5Q10 52 2 54"/>') +
+  '<path class="wire" d="M16.5 40.5Q10 52 2 54"/>' +
   `<path class="wire" d="${WIRE}"/><path class="flow glow" d="${WIRE}" filter="url(#tc-blur)"/><path class="flow beads" d="${WIRE}"/>` +
   // The house: a lit front, a shaded side, a roof in the color of the day, dark glass windows that light up at night.
   '<g class="house">' +
@@ -275,49 +271,70 @@ export const SCENE_STYLE = `
   @keyframes tc-twinkle { 0%, 100% { opacity: .35; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.1); } }
 `;
 
-// The illustrated header: the sky (day, or night with a dark theme), a hill, the pylon feeding the house of the hero
-// picture on the right, and a 10 px strip of lawn under the whole banner, edge to edge. The text sits on the sky at
-// the left, over the far end of the line. The icon's color always tells the status: the color of the day, deep at
-// peak hours and light off-peak, grey while the day is unknown.
-export const SKY_STARS = [
-  [18, 10],
-  [64, 22],
-  [118, 8],
-  [150, 30],
-  [176, 14],
-  [212, 26],
-  [238, 6],
-  [262, 34],
-  [290, 12],
-  [312, 28],
-];
-export const CLOUD = (x, y, k) =>
-  `<g transform="translate(${x} ${y}) scale(${k})"><path class="tc-cloud" d="M-14 4C-17 4-18 0-14.5-1-14-5-8-6-6-3-4-8 4-8 5-2 9-3 12 0 10 4Z"/></g>`;
-export const skySvg = () =>
-  '<svg class="tc-sky" viewBox="0 0 320 80" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">' +
-  `<g class="tc-stars">${SKY_STARS.map(([x, y], i) => `<circle class="tc-star${i % 3 ? "" : " tw"}" cx="${x}" cy="${y}" r=".7"/>`).join("")}</g>` +
-  `<g class="tc-clouds">${CLOUD(150, 22, 1)}${CLOUD(214, 34, 0.75)}${CLOUD(120, 46, 0.6)}</g>` +
-  '<path class="tc-hill far" d="M96 80C150 68 196 62 250 64S300 70 320 68V80Z"/>' +
-  '<path class="tc-hill" d="M150 80C200 74 250 72 320 73V80Z"/>' +
-  "</svg>";
+// The illustrated header: the sky (day, or night with a dark theme), hills, the pylon feeding a stone house at the right,
+// and a 10 px strip of lawn under the whole banner, edge to edge. The text sits on the sky at the left, the picture fades
+// in after it. The icon's color always tells the status: the color of the day, deep at peak hours and light off-peak, grey
+// while the day is unknown.
+export const SKY_STARS = [[208, 12], [222, 36], [262, 8], [272, 22], [300, 6], [340, 4], [420, 30], [426, 8]];
+// The banner picture, 230 × 80 (x 200 to 430), standing on the lawn: the roof, the current and the glow on the ground in the
+// color of the day, the sun at peak hours, the moon and its stars off-peak with the windows lit, the warning on a red day at
+// peak hours. The same classes as the classic picture, for the same animations; no ids.
+export const bannerSceneSvg = (color, period, night) => {
+  const k = (day, dark) => (night ? dark : day);
+  const far = "M190 60Q250 58 273 32";
+  const near = "M307 32Q322 44 338 47";
+  const line = (d) => `<path class="wire" d="${d}"/><path class="flow glow" d="${d}"/><path class="flow beads" d="${d}"/>`;
+  const stars = night ? SKY_STARS.map(([x, y], i) => `<circle class="tc-star${i % 3 ? "" : " tw"}" cx="${x}" cy="${y}" r=".8"/>`).join("") : "";
+  const sky =
+    period === "hc"
+      ? `<circle class="halo" cx="318" cy="15" r="17" fill="${k("#7f9cc8", "#dfe8ff")}" fill-opacity="${k(".32", ".16")}"/><circle class="moon" cx="318" cy="15" r="7"/><circle class="crater" cx="316" cy="13.5" r="1.5"/><circle class="crater" cx="320" cy="17.5" r="1.9"/><path class="star s1" d="${SPARKLE(298, 12, 2.4)}"/><path class="star s2" d="${SPARKLE(336, 20, 1.7)}"/><path class="star s3" d="${SPARKLE(304, 26, 1.9)}"/>`
+      : `<circle class="halo" cx="318" cy="15" r="18" fill="#ffdf70" fill-opacity=".34"/><g transform="translate(318 15)"><path class="rays" d="${SUN_RAYS}"/><circle r="6.8" fill="#ffb400"/></g>`;
+  const pane = (x, y, w, h, n) => `<rect class="glass w${n}" x="${x}" y="${y}" width="${w}" height="${h}" rx=".6" fill="${k("#bfe2f7", "#52627a")}"/><path d="M${x + w / 2} ${y}v${h}M${x} ${y + h / 2}h${w}M${x} ${y}h${w}v${h}h-${w}Z" fill="none" stroke="#fff" stroke-width="1.2"/>`;
+  return `<svg class="scene c-${color || "unknown"} p-${period}" viewBox="200 0 230 80" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    ${stars}${sky}<g class="tc-cloud"><g transform="translate(238 18) scale(0.7)"><g fill="${k("#e7f0f9", "#485c7e")}"><circle cx="-17" cy="0" r="7.5"/><circle cx="-8" cy="-7" r="9.5"/><circle cx="5" cy="-10" r="12"/><circle cx="17" cy="-3" r="9"/><circle cx="25" cy="2" r="5.6"/><rect x="-25" y="-2" width="56" height="9.6" rx="4.8"/></g><path d="M-15 -6a9 9 0 0 1 9 -7M-1 -17a11 11 0 0 1 9 -2.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round" fill="none" opacity="${k("1", "0.22")}"/><path d="M-7 3a7 7 0 0 1 9 -5M9 4a8 8 0 0 1 9 -6" stroke="${k("#b7cfe6", "#2c3c5b")}" stroke-width="1.5" stroke-linecap="round" fill="none" opacity=".75"/></g></g><path d="M0 74Q70 62 140 68T268 56T372 58T430 52V90H0Z" fill="${k("#b2daa4", "#214250")}"/><path d="M0 82Q110 74 200 76T330 70T430 73V90H0Z" fill="${k("#85c366", "#1e4536")}"/><ellipse class="spill" cx="376" cy="79" rx="58" ry="5"/>
+    <g transform="translate(290 80) scale(1.15)"><path d="M-8 0L-2.5 -44L0 -56L2.5 -44L8 0" stroke="${k("#6f7f91", "#8b9bb0")}" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M-7 -8L5 -22M7 -8L-5 -22M-5 -22L3.6 -34M5 -22L-3.6 -34M-6 -15H6" stroke="${k("#6f7f91", "#8b9bb0")}" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M-15 -43H15M-12 -33H12M-15 -43L-2 -48M15 -43L2 -48" stroke="${k("#6f7f91", "#8b9bb0")}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>${line(far)}${line(near)}
+    <g class="house"><rect x="338" y="46" width="76" height="34" fill="${k("#d5cbb8", "#5f6473")}"/><path d="M338 53h20M364 53h30M346 60h12M372 60h42M338 67h10M392 67h22M338 74h22M386 74h28M350 46v7M382 46v7M404 53v7M344 60v7M400 67v7M352 74v6" stroke="${k("#a89b84", "#434956")}" stroke-width="0.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path class="roof" d="M330 48L344 22H408L422 48Z"/><path d="M341 30H411M337 38H416" stroke="#000" stroke-width=".8" opacity=".22"/><path class="eaves" d="M330 48H422V51H330Z"/>
+      <rect x="348" y="12" width="11" height="18" fill="${k("#d5cbb8", "#5f6473")}"/><rect x="394" y="12" width="11" height="18" fill="${k("#d5cbb8", "#5f6473")}"/><rect x="346" y="10" width="15" height="3.5" fill="${k("#8d806a", "#434956")}"/><rect x="392" y="10" width="15" height="3.5" fill="${k("#8d806a", "#434956")}"/><path d="M368 38L376 28L384 38V46H368Z" fill="${k("#d5cbb8", "#5f6473")}"/><path class="roof" d="M365 39L376 26L387 39"/>
+      ${pane(372.5, 36, 7, 8, 1)}${pane(346, 57, 12, 12, 1)}${pane(394, 57, 12, 12, 2)}<path d="M370 80V64a6 6 0 0 1 12 0V80Z" fill="${k("#3a7db5", "#2c5b86")}"/><rect x="360.5" y="60" width="6" height="9" fill="#b5d334" rx="1.2"/><rect x="361.7" y="61.5" width="3.6" height="2.5" fill="#33421a"/></g>
+    <g class="warn"><circle class="warn-ring" cx="376" cy="14" r="7.5"/><circle class="warn-dot" cx="376" cy="14" r="7"/><path class="warn-bolt" d="M377.2 8.8L373.2 15H376L374.8 19.2L378.8 13H376Z"/></g>
+  </svg>`;
+};
+
+
+// The picture fades in right of the header's text, whatever its length and the card's width: --sf0 and --sf1 are where
+// the fade starts and ends in the picture. `limit`: the share of the picture the text may cover at most.
+export const fitScene = (root, text, limit) => {
+  const banner = root?.querySelector?.(".banner");
+  const box = banner?.querySelector?.(".scene")?.getBoundingClientRect?.();
+  if (!box?.width || !banner.style?.setProperty) return;
+  let end = 0;
+  for (const n of banner.querySelectorAll(text)) {
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    end = Math.max(end, Math.min(n.getBoundingClientRect().right, range.getBoundingClientRect().right));
+  }
+  const from = Math.round(Math.min(Math.max(end - box.left - 4, 0), box.width * limit));
+  banner.style.setProperty("--sf0", `${from}px`);
+  banner.style.setProperty("--sf1", `${from + Math.round(box.width * 0.15)}px`);
+};
 
 export const BANNER_STYLE = `
   .banner { position: relative; overflow: hidden; height: var(--tc-banner-h, 90px); color: #10283f;
-            background: linear-gradient(90deg, #f1f8ff 0%, #e2f1fd 34%, #b9def8 70%, #9fd0f3 100%); }
-  .banner.night { color: #fff; background: linear-gradient(90deg, #1b2f52 0%, #15284a 36%, #0f1f3d 72%, #0a1830 100%); }
-  .tc-sky { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - var(--tc-ground-h, 10px)); }
-  .tc-stars { display: none; } .night .tc-stars { display: inline; } .night .tc-clouds { display: none; }
+            background: linear-gradient(#e3f2fd, #9fd0f5); }
+  .banner.night { color: #fff; background: linear-gradient(#14233f, #294468); }
   .tc-star { fill: #fff; opacity: .8; } .tc-star.tw { animation: tc-twinkle-sky 3.2s ease-in-out infinite alternate; }
-  .tc-cloud { fill: #fff; opacity: .9; animation: tc-drift 4.8s ease-in-out infinite alternate; }
-  .tc-hill { fill: #a7d39f; } .tc-hill.far { fill: #c6e4bd; }
-  .night .tc-hill { fill: #1d3a4a; } .night .tc-hill.far { fill: #1a3150; }
-  /* The lawn: a 10 px strip under the whole banner; the glow of the day's color under the house spills over it. */
+  .tc-cloud { animation: tc-drift 4.8s ease-in-out infinite alternate; }
+  /* The lawn: a 10 px strip under the whole banner. */
   .tc-ground { position: absolute; left: 0; right: 0; bottom: 0; height: var(--tc-ground-h, 10px);
-               background: repeating-linear-gradient(90deg, #5aa83d 0 22px, #6cbb4c 22px 44px); }
-  .night .tc-ground { background: repeating-linear-gradient(90deg, #1f4a2a 0 22px, #245433 22px 44px); }
-  /* The picture (viewBox 180 × 91, the pylon's feet at its bottom) stands on the strip. */
-  .tc-art { position: absolute; right: 6px; bottom: var(--tc-ground-h, 10px); height: calc(var(--tc-banner-h, 90px) - var(--tc-ground-h, 10px) - 2px);
-            aspect-ratio: 180 / 91; width: calc((var(--tc-banner-h, 90px) - var(--tc-ground-h, 10px) - 2px) * 180 / 91); }
+               background: repeating-linear-gradient(90deg, #6fbf4b 0 22px, #5fb03e 22px 44px); }
+  .night .tc-ground { background: repeating-linear-gradient(90deg, #2a5f3d 0 22px, #245433 22px 44px); }
+  /* The picture stands on the strip and fades in after the text; --k is its scale. */
+  .banner .scene { position: absolute; right: 0; bottom: var(--tc-ground-h, 10px); width: calc(230px * var(--k, 1)); height: calc(80px * var(--k, 1)); overflow: hidden;
+                   -webkit-mask-image: linear-gradient(90deg, transparent var(--sf0, 0px), #000 var(--sf1, 34px), #000 calc(100% - var(--sf2, 0px)), transparent); mask-image: linear-gradient(90deg, transparent var(--sf0, 0px), #000 var(--sf1, 34px), #000 calc(100% - var(--sf2, 0px)), transparent); }
+  .banner .scene .spill { fill: var(--c); opacity: .3; } .banner .scene.p-hc .spill { fill: #ffc83d; } .banner .scene.c-unknown .spill { display: none; }
+  .banner .scene .eaves { fill: color-mix(in srgb, var(--c) 72%, #1f2937); } .banner .scene.c-white .eaves { fill: #b9c4d0; }
+  .banner .scene .flow.beads { stroke-width: 2.8; }
+  .banner .scene :is(.warn-dot, .warn-bolt) { transform-box: fill-box; transform-origin: center; }
   .banner .scene .wire { stroke: #9aa7b4; }
   .night .scene .wire { stroke: #6f7f92; }
   .night .scene .house { filter: brightness(.92); }
@@ -344,7 +361,7 @@ export const BANNER_STYLE = `
                   line-height: 16px; background: color-mix(in srgb, var(--c) 18%, rgba(255,255,255,.78)); color: color-mix(in srgb, var(--c) 45%, #0d2a45); }
   .banner.night .chip { background: color-mix(in srgb, var(--c) 30%, rgba(8,18,38,.55)); color: color-mix(in srgb, var(--c) 35%, #ffffff); }
   .banner .chip .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--disc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent); }
-  .banner.zoomable { --tc-text-right: 128px; } .banner.zoomable .tc-art { right: 30px; }
+  .banner.zoomable { --tc-text-right: 128px; } .banner.zoomable .scene { right: 26px; --sf2: 14px; }
   .banner .zoom { position: absolute; z-index: 2; top: 5px; right: 5px; margin: 0; color: #33506b; background: rgba(255,255,255,.55);
                   box-shadow: inset 0 0 0 1px rgba(255,255,255,.7); backdrop-filter: blur(4px); }
   .banner .zoom:hover { background: rgba(255,255,255,.75); color: #33506b; }
@@ -353,7 +370,8 @@ export const BANNER_STYLE = `
   @keyframes tc-drift { to { transform: translateX(4px); } }
   @keyframes tc-twinkle-sky { from { opacity: .3; } to { opacity: 1; } }
   /* Narrow card: no room for the picture beside the text, the sky alone stays. */
-  @container tc-card (max-width: 250px) { .tc-art { display: none; } .htext { right: 36px; } }
+  @container tc-card (max-width: 340px) { .banner { --k: .75; --tc-text-right: 82px; } .banner.zoomable { --tc-text-right: 106px; } }
+  @container tc-card (max-width: 250px) { .banner .scene { display: none; } .htext { right: 36px; } }
   @media (prefers-reduced-motion: reduce) { .tc-cloud, .tc-star, .banner .type-icon, .banner .scene * { animation: none !important; } }
 `;
 

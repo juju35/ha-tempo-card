@@ -5,7 +5,7 @@ import { COLORS, DAY_START_MIN, DEFAULT_TZ, ICONS, INDEX_KEYS, STATS_TTL } from 
 import { addDays, colorOf, epochOf, esc, fmtDate, fmtDuration, fmtMoney, fmtNum, fmtTime, intlLocale, num, parseRanges, periodAt, periodOf, seasonOf, seasonTotal, svgIcon, t, tempoDay, wall } from "./helpers.js";
 import { priceOf, readSrc, sourcesOf, src } from "./entity-discovery.js";
 import { JP_SLOT_MS, JP_TZ, jpLevel, jpRead, jpSources, jpTariff } from "./japan.js";
-import { BANNER_STYLE, BASE_STYLE, FULL_STYLE, JP_STYLE, MINI_STYLE, SCENE_STYLE, sceneSvg, skySvg } from "./styles.js";
+import { BANNER_STYLE, BASE_STYLE, FULL_STYLE, JP_STYLE, MINI_STYLE, SCENE_STYLE, bannerSceneSvg, fitScene, sceneSvg } from "./styles.js";
 import { rcMorph } from "./in-place-redraw.js";
 
 // The texts the Japan mode words differently (jp_<key>): the level names, the "not known yet" day, the peak states, the
@@ -259,6 +259,7 @@ export class TempoCard extends HTMLElement {
       });
       if (out) t.classList.add("pill-dot");
     }
+    fitScene(this.shadowRoot, ".htext :is(.name, .sub, .chip)", 0.55);
   }
 
   _watchPill() {
@@ -456,7 +457,7 @@ export class TempoCard extends HTMLElement {
       const night = isNight(this._hass, c) ? " night" : "";
       const zoom = this._zoomButton();
       return `
-      <div class="banner${night}${zoom ? " zoomable" : ""}">${skySvg()}<div class="tc-ground"></div><div class="tc-art">${sceneSvg(m.today, m.period, this._uid, true)}</div>
+      <div class="banner${night}${zoom ? " zoomable" : ""}"><div class="tc-ground"></div>${bannerSceneSvg(m.today, m.period, isNight(this._hass, c))}
         <div class="htext">${icon}<div class="titles">${bannerTitles}</div></div>
         ${zoom}
       </div>`;
