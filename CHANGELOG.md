@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 - 2026-12-22
+
+### Features
+- The illustrated header is redrawn, day and night: a lattice pylon feeding a stone house whose roof, current and glow take the color of the day.
+- Every state keeps its animation: the sun at peak hours, the moon and the lit windows off-peak, the current faster as the day gets dearer, the warning on a red day at peak hours.
+- The picture fades in right of the text, whatever the length of the title and the width of the card.
+
 ## 1.2.0 - 2026-12-22
 
 ### Features

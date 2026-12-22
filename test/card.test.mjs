@@ -450,7 +450,9 @@ test("the illustrated header: the scene in the banner, night with a dark theme, 
   other.setConfig({});
   other.hass = makeHass();
   const ids = (x) => [...html(x).matchAll(/id="(tc-[\w-]+)"/g)].map((m) => m[1]);
-  assert.ok(ids(card).length > 0);
+  assert.equal(ids(card).length, 0, "no id in the banner's picture");
+  for (const x of [card, other]) x.setConfig({ illustration: false });
+  assert.ok(ids(card).length > 0, "the classic picture has its gradients");
   assert.equal(ids(card).filter((id) => ids(other).includes(id)).length, 0, "no id shared between two cards");
   const down = { "sun.sun": { state: "below_horizon", attributes: {} } };
   const { card: light } = await newCard({}, { overrides: down });
