@@ -8,11 +8,11 @@ import { JP_CHEAP, JP_EXPENSIVE, jpAreaName, jpSources, jpZones } from "./japan.
 // The Japan mode words three options differently (the same jp_ keys as the card's sections).
 export const JP_EDITOR_KEYS = { show_period: "jp_show_period", show_season: "jp_season", show_cost: "jp_cost" };
 
-export const DEFAULTS = { source: "tempo", jepx_cheap: JP_CHEAP, jepx_expensive: JP_EXPENSIVE, illustration: true, illustration_theme: "auto", show_title: true, show_subtitle: true, show_period: true, show_season: true, show_cost: true, zoom: true, collapsed: [], currency: "EUR" };
+export const DEFAULTS = { source: "tempo", jepx_cheap: JP_CHEAP, jepx_expensive: JP_EXPENSIVE, illustration: true, animations: true, illustration_theme: "auto", show_title: true, show_subtitle: true, show_period: true, show_season: true, show_cost: true, zoom: true, collapsed: [], currency: "EUR" };
 
 export class TempoCardEditor extends HTMLElement {
   static get toggles() {
-    return ["illustration", "show_title", "show_subtitle", "show_period", "show_season", "show_cost"];
+    return ["illustration", "animations", "show_title", "show_subtitle", "show_period", "show_season", "show_cost"];
   }
 
   setConfig(config) {
@@ -169,6 +169,6 @@ export const cleanConfig = (value) => {
 // The full card's sections too: the detail button shows the full card's content with this same configuration.
 export class TempoMiniCardEditor extends TempoCardEditor {
   static get toggles() {
-    return ["illustration", "show_title", "show_subtitle", "zoom", "show_period", "show_season", "show_cost"];
+    return ["illustration", "animations", "show_title", "show_subtitle", "zoom", "show_period", "show_season", "show_cost"];
   }
 }
