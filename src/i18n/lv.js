@@ -45,6 +45,7 @@ export default {
   days_left_entities: "Atlikušo dienu entītijas",
   language: "Valoda",
   lang_auto: "Automātiski (Home Assistant)",
+  animations: "Animācijas",
   illustration: "Animēta ilustrācija",
   illustration_theme: "Ilustrācijas motīvs",
   theme_auto: "Automātiski (atbilstoši tēmai)",

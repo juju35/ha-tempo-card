@@ -45,6 +45,7 @@ export default {
   days_left_entities: "Hátralévő napok entitásai",
   language: "Nyelv",
   lang_auto: "Automatikus (Home Assistant)",
+  animations: "Animációk",
   illustration: "Animált illusztráció",
   illustration_theme: "Az illusztráció témája",
   theme_auto: "Automatikus (a témát követi)",

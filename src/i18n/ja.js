@@ -45,6 +45,7 @@ export default {
   days_left_entities: "残り日数のエンティティ",
   language: "言語",
   lang_auto: "自動（Home Assistant）",
+  animations: "アニメーション",
   illustration: "アニメーションイラスト",
   illustration_theme: "イラストのテーマ",
   theme_auto: "自動（テーマに合わせる）",

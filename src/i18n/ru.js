@@ -45,6 +45,7 @@ export default {
   days_left_entities: "Объекты оставшихся дней",
   language: "Язык",
   lang_auto: "Автоматически (Home Assistant)",
+  animations: "Анимации",
   illustration: "Анимированная иллюстрация",
   illustration_theme: "Тема иллюстрации",
   theme_auto: "Автоматически (по теме)",
