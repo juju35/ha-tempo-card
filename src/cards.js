@@ -456,7 +456,7 @@ export class TempoCard extends HTMLElement {
     const chipLabel = this._periodName(m.period);
     const chipEntity = m.s.period?.entity;
     const chipAttrs = chipEntity ? ` clickable" role="button" tabindex="0" data-entity="${esc(chipEntity)}` : "";
-    const icon = `<div class="type-icon ${icls}">${svgIcon(ICONS.bolt)}</div>`;
+    const icon = `<div class="type-icon ${icls}">${svgIcon(ICONS.tempo)}</div>`;
     const subText = m.price !== null ? `${this._t("current_price")} · ${fmtMoney(m.price, m.currency, this._locale(), digits)}/kWh` : "";
     const subDiv = sub ? `<div class="sub" title="${esc(subText)}">${sub}</div>` : "";
     const chip = `<span class="chip ${cls}${chipAttrs}" title="${esc(chipLabel)}" aria-label="${esc(chipLabel)}">${svgIcon(m.period === "hc" ? ICONS.night : ICONS.sun)}<span class="chip-text">${esc(chipLabel)}</span></span>`;

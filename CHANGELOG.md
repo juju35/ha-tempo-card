@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 - 2027-01-02
+
+### Fixes
+- The icon of the header is now the one of the project: a calendar, for the days of each color, instead of a lightning bolt.
+
 ## 1.4.0 - 2027-01-01
 
 ### Features
